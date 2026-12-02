@@ -2,6 +2,7 @@ import { ArrowLeftIcon, XIcon } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { type ReaderTarget, useNav } from "../../app/nav";
+import { PassageText } from "../../components/PassageText";
 import { Button, Note, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
 import {
@@ -127,7 +128,7 @@ export default function ReaderView({
 					</Note>
 					{passageText && (
 						<blockquote className="max-w-prose border-l-2 border-primary/50 pl-3">
-							{passageText}
+							<PassageText text={passageText} />
 						</blockquote>
 					)}
 				</div>

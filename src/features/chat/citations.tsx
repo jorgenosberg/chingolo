@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { Button, Tooltip, TooltipTrigger } from "react-aria-components";
 import { defaultRemarkPlugins } from "streamdown";
 import { type ReaderTarget, useNav } from "../../app/nav";
+import { flatPassage } from "../../components/passage";
 import {
 	POPOVER,
 	TOOLTIP_CLOSE_DELAY,
@@ -88,7 +89,7 @@ function CiteTip({ c }: { c: Citation }) {
 			{warning && <p className="mb-1 font-medium text-problem">{warning}</p>}
 			<p className="font-medium">{where(c)}</p>
 			<p className="mt-1 line-clamp-5 text-muted-foreground">
-				“{c.snippet.trim()}…”
+				“{flatPassage(c.snippet).trim()}…”
 			</p>
 		</Tooltip>
 	);

@@ -28,6 +28,7 @@ import { useNav } from "../../app/nav";
 import { type Action, ActionMenu } from "../../components/ActionMenu";
 import { useDialogs } from "../../components/dialogs";
 import { FilterSelect } from "../../components/FilterSelect";
+import { flatPassage } from "../../components/passage";
 import { RowCheckbox } from "../../components/RowCheckbox";
 import { Button, cx, focus, ITEM, POPOVER, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -643,6 +644,16 @@ export function LibraryView() {
 		(d) => d.status === "ready" || d.status === "no_text",
 	);
 
+	const rereadChosen = async () => {
+		await Promise.all(
+			refreshable.map((d) =>
+				api.retryImport(d.id).catch(fail("Couldn't read again")),
+			),
+		);
+		clearSelection();
+		refresh();
+	};
+
 	const refreshChosen = () =>
 		Promise.all(refreshable.map((d) => api.refreshDetails(d.id))).catch(
 			fail("Couldn't refresh the details"),
@@ -973,6 +984,12 @@ export function LibraryView() {
 										>
 											<ArrowClockwiseIcon className="size-4" /> Refresh details
 										</Button>
+										<Button
+											onPress={rereadChosen}
+											isDisabled={refreshable.length === 0}
+										>
+											<ArrowClockwiseIcon className="size-4" /> Read again
+										</Button>
 										<Button variant="ghost" onPress={deleteChosen}>
 											<TrashIcon className="size-4" /> Delete…
 										</Button>
@@ -1076,7 +1093,7 @@ export function LibraryView() {
 												)}
 											</p>
 											<p className="mt-0.5 line-clamp-3 text-xs text-muted-foreground">
-												{h.text}
+												{flatPassage(h.text)}
 											</p>
 										</RacButton>
 									</li>

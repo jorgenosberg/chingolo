@@ -7,10 +7,11 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
-import { Streamdown } from "streamdown";
 import { useNav } from "../../app/nav";
 import { ActionMenu } from "../../components/ActionMenu";
 import { useDialogs } from "../../components/dialogs";
+import { PassageText } from "../../components/PassageText";
+import { flatPassage } from "../../components/passage";
 import { TagChip } from "../../components/TagChip";
 import { Button, cx, focus, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -18,19 +19,16 @@ import type { Project, SavedItem } from "../../lib/bindings";
 import { useAllChapters, useProjects, useSaved } from "../../lib/queries";
 import {
 	CiteProvider,
-	citeComponents,
-	citePlugins,
-	citeTags,
 	savedAsCitations,
 	targetOf,
 	where,
 } from "../chat/citations";
+import { Reply } from "../chat/Reply";
 import { MoveDialog } from "./MoveDialog";
 import {
 	CopyItem,
 	itemActions,
 	KIND_LABEL,
-	plugins,
 	useSavedRefresh,
 } from "./SavedView";
 import { TagsDialog } from "./TagsDialog";
@@ -399,19 +397,12 @@ function Detail({
 									conversationId={item.conversationId ?? ""}
 									savedItemId={item.id}
 								>
-									<Streamdown
-										plugins={plugins}
-										remarkPlugins={citePlugins}
-										components={citeComponents}
-										allowedTags={citeTags}
-									>
-										{item.body}
-									</Streamdown>
+									<Reply text={item.body} />
 								</CiteProvider>
 							</div>
 						) : (
-							<blockquote className="selectable whitespace-pre-wrap border-l-2 border-primary/50 pl-4 text-[15px] leading-relaxed">
-								{item.body}
+							<blockquote className="selectable border-l-2 border-primary/50 pl-4 text-[15px] leading-relaxed">
+								<PassageText text={item.body} />
 							</blockquote>
 						)}
 						<NoteThread item={item} compose={compose} />
@@ -492,7 +483,7 @@ function Detail({
 											{/* A passage item's source text is the item's own text. */}
 											{item.kind !== "passage" && (
 												<blockquote className="selectable line-clamp-5 border-l-2 border-border pl-3 text-[13px] leading-relaxed text-muted-foreground">
-													{c.snippet}
+													{flatPassage(c.snippet)}
 												</blockquote>
 											)}
 										</li>

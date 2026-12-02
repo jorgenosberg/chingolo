@@ -17,15 +17,15 @@ import {
 	TagIcon,
 	TrashIcon,
 } from "@phosphor-icons/react";
-import { math } from "@streamdown/math";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button as RacButton } from "react-aria-components";
-import { Streamdown } from "streamdown";
 import { type SavedScope, useNav } from "../../app/nav";
 import { type Action, ActionMenu } from "../../components/ActionMenu";
 import { useDialogs } from "../../components/dialogs";
 import { type Choice, FilterSelect } from "../../components/FilterSelect";
+import { PassageText } from "../../components/PassageText";
+import { flatPassage } from "../../components/passage";
 import { RowCheckbox } from "../../components/RowCheckbox";
 import { TagChip } from "../../components/TagChip";
 import { Button, cx, focus, IconButton, Spinner } from "../../components/ui";
@@ -45,20 +45,13 @@ import {
 	useSavedTags,
 } from "../../lib/queries";
 import { useSelection } from "../../lib/useSelection";
-import {
-	CiteProvider,
-	citeComponents,
-	citePlugins,
-	citeTags,
-	savedAsCitations,
-	where,
-} from "../chat/citations";
+import { CiteProvider, savedAsCitations, where } from "../chat/citations";
 import { cleanCopy, writeRich } from "../chat/copy";
+import { Reply } from "../chat/Reply";
 import { MoveDialog } from "./MoveDialog";
 import { TagFilter } from "./TagFilter";
 import { TagsDialog } from "./TagsDialog";
 
-export const plugins = { math };
 const ALL = "__all__";
 const NONE = "__none__";
 
@@ -521,20 +514,13 @@ function SavedCard({
 								conversationId={item.conversationId ?? ""}
 								savedItemId={item.id}
 							>
-								<Streamdown
-									plugins={plugins}
-									remarkPlugins={citePlugins}
-									components={citeComponents}
-									allowedTags={citeTags}
-								>
-									{item.body}
-								</Streamdown>
+								<Reply text={item.body} />
 							</CiteProvider>
 						</div>
 					</>
 				) : mode === "list" ? (
-					<blockquote className="selectable whitespace-pre-wrap border-l-2 border-primary/50 pl-3 text-[15px] leading-relaxed">
-						{item.body}
+					<blockquote className="selectable border-l-2 border-primary/50 pl-3 text-[15px] leading-relaxed">
+						<PassageText text={item.body} />
 					</blockquote>
 				) : (
 					<ClampedText
@@ -543,7 +529,7 @@ function SavedCard({
 							mode === "small" ? "text-[13px]" : "text-[15px]",
 						)}
 					>
-						{item.body}
+						{flatPassage(item.body)}
 					</ClampedText>
 				)}
 
