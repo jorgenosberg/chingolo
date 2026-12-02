@@ -4,12 +4,30 @@ use tauri::ipc::Channel;
 use crate::commands::settings::pick_provider;
 use crate::domain::library::Scope;
 use crate::domain::{Conversation, ConversationFilter, Message, MessageHit};
-use crate::error::CmdResult;
+use crate::error::{AppError, CmdResult};
 use crate::persistence::chat as repo;
 use crate::persistence::settings;
 use crate::services::chat::{self, ChatEvent, SendResult};
 use crate::services::usage_counts::{self, Event};
 use crate::state::AppState;
+
+/// Opens a page from web search in the default browser. Only plain http(s) links, since the
+/// text comes from a provider's search results and the webview must not navigate to it itself.
+#[tauri::command]
+#[specta::specta]
+pub fn open_web_link(url: String) -> CmdResult<()> {
+    let ok = (url.starts_with("https://") || url.starts_with("http://"))
+        && url.len() <= 2048
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control());
+    if !ok {
+        return Err(AppError::Invalid("That isn't a link the app can open.".into()).into());
+    }
+    std::process::Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map_err(|e| AppError::Internal(format!("Couldn't open the link: {e}")))?;
+    Ok(())
+}
 
 #[tauri::command]
 #[specta::specta]

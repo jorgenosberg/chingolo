@@ -7,7 +7,13 @@ import {
 } from "@tanstack/react-query";
 import { api, Channel, sendMessageRaw } from "./api";
 import type { Chapter, ChatEvent, Message, SavedFilter } from "./bindings";
-import { appendDelta, bindMessage, endStream, setStatus } from "./streams";
+import {
+	appendDelta,
+	bindMessage,
+	endStream,
+	setStatus,
+	setWebSuggestions,
+} from "./streams";
 
 export const keys = {
 	settings: ["settings"] as const,
@@ -223,8 +229,10 @@ export async function sendMessage(
 	let frame = 0;
 	let finishedEarly: Message | null = null;
 	let started = false;
+	let suggestions: string | null = null;
 
 	const settle = (message: Message) => {
+		if (suggestions) setWebSuggestions(message.id, suggestions);
 		endStream(conversationId);
 		qc.setQueryData<Message[]>(keys.messages(conversationId), (old) =>
 			old?.map((m) => (m.id === message.id ? message : m)),
@@ -250,6 +258,10 @@ export async function sendMessage(
 			setStatus(conversationId, ev.summary);
 			return;
 		}
+		if (ev.type === "webSuggestions") {
+			suggestions = ev.html;
+			return;
+		}
 		cancelAnimationFrame(frame);
 		frame = 0;
 		pending = "";
@@ -260,6 +272,7 @@ export async function sendMessage(
 	const result = await sendMessageRaw(conversationId, content, channel);
 	started = true;
 	const assistant = finishedEarly ?? result.assistantMessage;
+	if (suggestions) setWebSuggestions(assistant.id, suggestions);
 	qc.setQueryData<Message[]>(keys.messages(conversationId), (old) => [
 		...(old ?? []),
 		result.userMessage,

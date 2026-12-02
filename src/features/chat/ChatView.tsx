@@ -267,6 +267,7 @@ export function ChatView({ conversationId }: { conversationId: string }) {
 				(m) => m.role === "assistant" && m.status !== "error" && m.inputTokens,
 			)?.cachedInputTokens ?? null;
 	const modelChanges = findModelChanges(list);
+	const modeChanges = findModeChanges(list);
 	// The model the conversation began with: its first reply's model, else the current choice.
 	const startModel =
 		list.find((m) => m.role === "assistant" && m.modelId)?.modelId ?? modelId;
@@ -278,14 +279,16 @@ export function ChatView({ conversationId }: { conversationId: string }) {
 
 	const renderMessage = (m: Message) => {
 		const change = modelChanges.get(m.id);
+		const mode = modeChanges.get(m.id);
 		return (
 			<Fragment key={m.id}>
-				{change && (
-					<div className="flex items-center gap-3 text-xs text-muted-foreground">
-						<span className="h-px flex-1 bg-border" />
-						<span>Switched to {modelName(change)}</span>
-						<span className="h-px flex-1 bg-border" />
-					</div>
+				{change && <Divider>Switched to {modelName(change)}</Divider>}
+				{mode && (
+					<Divider>
+						{mode === "general"
+							? "Switched to general chat"
+							: "Switched to your sources"}
+					</Divider>
 				)}
 				<MessageItem
 					message={m}
@@ -508,6 +511,35 @@ function findModelChanges(list: Message[]): Map<string, string> {
 		previous = m.modelId;
 	});
 	return out;
+}
+
+/** Where the conversation moved between general chat and its sources, keyed like model changes. */
+function findModeChanges(list: Message[]): Map<string, "general" | "sources"> {
+	const out = new Map<string, "general" | "sources">();
+	let previous: boolean | null = null;
+	list.forEach((m, i) => {
+		if (m.role !== "assistant") return;
+		const general = !!m.general;
+		if (previous !== null && general !== previous) {
+			const before = list[i - 1];
+			out.set(
+				before?.role === "user" ? before.id : m.id,
+				general ? "general" : "sources",
+			);
+		}
+		previous = general;
+	});
+	return out;
+}
+
+function Divider({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="flex items-center gap-3 text-xs text-muted-foreground">
+			<span className="h-px flex-1 bg-border" />
+			<span>{children}</span>
+			<span className="h-px flex-1 bg-border" />
+		</div>
+	);
 }
 
 function formatDay(ms: number) {

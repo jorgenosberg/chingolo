@@ -166,10 +166,23 @@ pub struct Message {
     /// that cite nothing.
     #[serde(default)]
     pub citations: Vec<Citation>,
+    /// Written in general chat: not from the user's sources.
+    #[serde(default)]
+    pub general: bool,
+    /// Pages the reply found with web search (general chat only).
+    #[serde(default)]
+    pub web_sources: Vec<WebSource>,
     #[specta(type = Number)]
     pub created_at: i64,
     #[specta(type = Number)]
     pub updated_at: i64,
+}
+
+/// A web page a provider's search found for a reply. Not a library source and never a citation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct WebSource {
+    pub title: String,
+    pub url: String,
 }
 
 /// How a cited source held up when the app checked it. A handle that matches no source is never

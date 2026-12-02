@@ -1,19 +1,23 @@
 import {
+	ArrowUpRightIcon,
 	BookmarkSimpleIcon,
+	ChatCircleIcon,
 	CheckIcon,
 	CopyIcon,
 	GitForkIcon,
+	GlobeIcon,
 } from "@phosphor-icons/react";
 import { math } from "@streamdown/math";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, type RefObject, useRef, useState } from "react";
+import { memo, type RefObject, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { useDialogs } from "../../components/dialogs";
 import { SelectionPill } from "../../components/SelectionPill";
-import { IconButton } from "../../components/ui";
+import { cx, focus, IconButton } from "../../components/ui";
 import { api } from "../../lib/api";
 import type { Citation, Message } from "../../lib/bindings";
 import { keys, useApiMutation, useSaved } from "../../lib/queries";
+import { useWebSuggestions } from "../../lib/streams";
 import {
 	CiteProvider,
 	citeComponents,
@@ -118,6 +122,8 @@ export const MessageItem = memo(function MessageItem({
 				</p>
 			)}
 
+			{!streaming && text && <WebResults message={message} />}
+
 			{note && (
 				<p
 					role={message.status === "error" ? "alert" : undefined}
@@ -163,6 +169,85 @@ export const MessageItem = memo(function MessageItem({
 		</div>
 	);
 });
+
+const MAX_PAGES = 6;
+
+/**
+ * Where a general-chat reply came from, in the slot library replies use for their sources: the
+ * pages its web search found, or a plain note that it is the model's own knowledge. Google's
+ * search suggestions come first, right after the reply, unmodified and with nothing in between.
+ * They are kept in memory only, so after a restart only the pages remain.
+ */
+
+function WebResults({ message }: { message: Message }) {
+	const html = useWebSuggestions(message.id);
+	const [all, setAll] = useState(false);
+	// One chip per site: Gemini names pages by domain, so the same site often repeats.
+	const pages = useMemo(() => {
+		const seen = new Set<string>();
+		return (message.webSources ?? []).filter((s) => {
+			const key = s.title.toLowerCase();
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
+	}, [message.webSources]);
+	if (!message.general && !html && pages.length === 0) return null;
+	const shown = all ? pages : pages.slice(0, MAX_PAGES);
+	const chip = cx(
+		"inline-flex max-w-56 items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+		focus,
+	);
+	return (
+		<div className="mt-1 flex flex-col gap-2">
+			{html && (
+				// The page's default margin would inset the widget, so the frame is pulled back by it.
+				<iframe
+					title="Google search suggestions"
+					srcDoc={html}
+					sandbox="allow-popups allow-popups-to-escape-sandbox"
+					className="-ml-2 h-14 w-[calc(100%+0.5rem)] max-w-none border-0"
+				/>
+			)}
+			<div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+				{pages.length > 0 ? (
+					<>
+						<span className="mr-0.5 inline-flex items-center gap-1">
+							<GlobeIcon size={14} />
+							Web pages
+						</span>
+						{shown.map((s) => (
+							<button
+								key={s.url}
+								type="button"
+								title={s.title}
+								onClick={() => api.openWebLink(s.url).catch(() => {})}
+								className={chip}
+							>
+								<ArrowUpRightIcon className="size-3 shrink-0" />
+								<span className="truncate">{s.title}</span>
+							</button>
+						))}
+						{pages.length > MAX_PAGES && (
+							<button
+								type="button"
+								onClick={() => setAll(!all)}
+								className={chip}
+							>
+								{all ? "Show fewer" : `+${pages.length - MAX_PAGES} more`}
+							</button>
+						)}
+					</>
+				) : (
+					<span className="inline-flex items-center gap-1">
+						<ChatCircleIcon size={14} />
+						From the model's own knowledge
+					</span>
+				)}
+			</div>
+		</div>
+	);
+}
 
 function describeNote(m: Message): string | null {
 	switch (m.status) {

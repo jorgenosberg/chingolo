@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { api } from "./api";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -21,6 +22,9 @@ let pref = read();
 function apply() {
 	const dark = pref === "dark" || (pref === "system" && media.matches);
 	document.documentElement.dataset.theme = dark ? "dark" : "light";
+	// The window follows too, so embedded content that reads the system scheme (Google's search
+	// suggestions) matches the app instead of macOS.
+	api.setWindowTheme(pref).catch(() => {});
 }
 
 export function initTheme() {

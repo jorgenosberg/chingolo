@@ -14,6 +14,11 @@ export const commands = {
 	createChapter: (projectId: string, title: string) => typedError<Chapter, CmdError>(__TAURI_INVOKE("create_chapter", { projectId, title })),
 	renameChapter: (id: string, title: string) => typedError<Chapter, CmdError>(__TAURI_INVOKE("rename_chapter", { id, title })),
 	deleteChapter: (id: string) => typedError<null, CmdError>(__TAURI_INVOKE("delete_chapter", { id })),
+	/**
+	 *  Opens a page from web search in the default browser. Only plain http(s) links, since the
+	 *  text comes from a provider's search results and the webview must not navigate to it itself.
+	 */
+	openWebLink: (url: string) => typedError<null, CmdError>(__TAURI_INVOKE("open_web_link", { url })),
 	listConversations: (filter: ConversationFilter) => typedError<Conversation[], CmdError>(__TAURI_INVOKE("list_conversations", { filter })),
 	searchMessages: (query: string) => typedError<MessageHit[], CmdError>(__TAURI_INVOKE("search_messages", { query })),
 	createConversation: (projectId: string | null, chapterId: string | null) => typedError<Conversation, CmdError>(__TAURI_INVOKE("create_conversation", { projectId, chapterId })),
@@ -36,6 +41,11 @@ export const commands = {
 	/**  Returns a handoff note written by the conversation's model. Nothing is saved. */
 	summarizeForHandoff: (id: string) => typedError<string, CmdError>(__TAURI_INVOKE("summarize_for_handoff", { id })),
 	getSettings: () => typedError<AppSettings, CmdError>(__TAURI_INVOKE("get_settings")),
+	/**
+	 *  Makes the window's appearance follow the app's theme setting ("light", "dark" or "system"), so
+	 *  embedded content that reads `prefers-color-scheme` (Google's search suggestions) matches the app.
+	 */
+	setWindowTheme: (theme: string) => typedError<null, CmdError>(__TAURI_INVOKE("set_window_theme", { theme })),
 	updateSettings: (patch: SettingsPatch) => typedError<AppSettings, CmdError>(__TAURI_INVOKE("update_settings", { patch })),
 	/**  Checks the key by listing models, and stores it in the Keychain only if that works. */
 	saveApiKey: (provider: string, key: string) => typedError<ModelInfo[], CmdError>(__TAURI_INVOKE("save_api_key", { provider, key })),
@@ -271,8 +281,13 @@ export type Chapter = {
 };
 
 export type ChatEvent = { type: "delta"; text: string } | 
-/**  The model is using a tool. `summary` is a short line to show while it runs. */
+/**
+ *  Something the model is doing, as a short status line: a tool it runs, or what it is
+ *  thinking about (`name` "thinking").
+ */
 { type: "tool"; name: string; summary: string } | 
+/**  Google's search suggestions for this reply. Shown while the app is open, never stored. */
+{ type: "webSuggestions"; html: string } | 
 /**  Sent once at the end, whether the reply completed, failed or was cancelled. */
 { type: "finished"; message: Message };
 
@@ -514,6 +529,10 @@ export type Message = {
 	 *  that cite nothing.
 	 */
 	citations?: Citation[],
+	/**  Written in general chat: not from the user's sources. */
+	general?: boolean,
+	/**  Pages the reply found with web search (general chat only). */
+	webSources?: WebSource[],
 	createdAt: number,
 	updatedAt: number,
 };
@@ -715,9 +734,11 @@ export type SavedTagInfo = {
 
 /**
  *  What a conversation may read, as chosen in the composer. Stored as JSON in
- *  `conversations.source_scope`. `Project` means the conversation's own project.
+ *  `conversations.source_scope`. `Project` means the conversation's own project. `General` is
+ *  general chat: no library, answers from the model's own knowledge, and with `web` the
+ *  provider's web search too.
  */
-export type Scope = { kind: "project" } | { kind: "library" } | { kind: "documents"; ids: string[] };
+export type Scope = { kind: "project" } | { kind: "library" } | { kind: "documents"; ids: string[] } | { kind: "general"; web?: boolean };
 
 export type SearchHit = {
 	passageId: string,
@@ -812,6 +833,12 @@ export type UsageRow = {
 	unpricedCalls: number,
 	/**  Some token counts were guessed from text length. */
 	estimated: boolean,
+};
+
+/**  A web page a provider's search found for a reply. Not a library source and never a citation. */
+export type WebSource = {
+	title: string,
+	url: string,
 };
 
 /* Tauri Specta runtime */

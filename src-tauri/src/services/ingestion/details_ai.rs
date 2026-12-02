@@ -286,6 +286,8 @@ pub async fn ask(
         )],
         tools: Vec::new(),
         no_tool_calls: false,
+        web_search: false,
+        progress: false,
     };
     let (reply, tokens) = collect_text(&target.provider, &target.api_key, request, TIMEOUT).await?;
     let found = validate(&reply, &head, want, max_year);

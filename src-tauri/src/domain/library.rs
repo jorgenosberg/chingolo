@@ -161,13 +161,21 @@ impl Document {
 }
 
 /// What a conversation may read, as chosen in the composer. Stored as JSON in
-/// `conversations.source_scope`. `Project` means the conversation's own project.
+/// `conversations.source_scope`. `Project` means the conversation's own project. `General` is
+/// general chat: no library, answers from the model's own knowledge, and with `web` the
+/// provider's web search too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Scope {
     Project,
     Library,
-    Documents { ids: Vec<Id> },
+    Documents {
+        ids: Vec<Id>,
+    },
+    General {
+        #[serde(default)]
+        web: bool,
+    },
 }
 
 /// A scope resolved against a conversation, ready for queries.

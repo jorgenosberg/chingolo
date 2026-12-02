@@ -86,6 +86,19 @@ pub struct GenerationRequest {
     pub tools: Vec<ToolSpec>,
     /// Keep `tools` declared (the history has calls) but forbid the model from calling any.
     pub no_tool_calls: bool,
+    /// Let the model use the provider's own web search. Never sent together with `tools`.
+    pub web_search: bool,
+    /// Ask the provider for progress while it works (Gemini: thought summaries), shown as a
+    /// status line. Only for chat replies, where the wait can be long.
+    pub progress: bool,
+}
+
+/// What a provider's web search found, taken from the finished response.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WebResults {
+    pub sources: Vec<crate::domain::WebSource>,
+    /// Google's search suggestions as an HTML snippet (Gemini only). Shown, never stored.
+    pub suggestions: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +122,10 @@ pub enum GenerationEvent {
     },
     /// The provider's record of the finished model turn, sent once before `Finished`.
     Replay(Value),
+    /// A short line on what the model is working on, from its thought summary. Shown as a status.
+    Progress(String),
+    /// Pages found by web search. May arrive more than once, the latest wins for suggestions.
+    Web(WebResults),
     Usage {
         input_tokens: u32,
         /// Includes thinking or reasoning tokens, the cost maths depends on it.

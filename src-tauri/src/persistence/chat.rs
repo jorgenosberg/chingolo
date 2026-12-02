@@ -18,7 +18,7 @@ const CONV_COLS: &str =
        ORDER BY m.id DESC LIMIT 1),
     forked_from_title, fork_boundary_message_id, source_scope, draft,
     EXISTS (SELECT 1 FROM messages m2 WHERE m2.conversation_id = conversations.id)";
-const MSG_COLS: &str = "id, conversation_id, role, content, status, provider, model_id, input_tokens, output_tokens, error, created_at, updated_at, cached_input_tokens, citations";
+const MSG_COLS: &str = "id, conversation_id, role, content, status, provider, model_id, input_tokens, output_tokens, error, created_at, updated_at, cached_input_tokens, citations, general, web_sources";
 
 fn conversation_from_row(r: &Row) -> rusqlite::Result<Conversation> {
     Ok(Conversation {
@@ -63,6 +63,11 @@ fn message_from_row(r: &Row) -> rusqlite::Result<Message> {
         cached_input_tokens: r.get(12)?,
         citations: r
             .get::<_, Option<String>>(13)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        general: r.get(14)?,
+        web_sources: r
+            .get::<_, Option<String>>(15)?
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default(),
     })
@@ -353,7 +358,9 @@ pub fn fork_conversation(
         tx.execute(
             "UPDATE messages SET
                turns = (SELECT turns FROM messages WHERE id = ?1),
-               citations = (SELECT citations FROM messages WHERE id = ?1)
+               citations = (SELECT citations FROM messages WHERE id = ?1),
+               general = (SELECT general FROM messages WHERE id = ?1),
+               web_sources = (SELECT web_sources FROM messages WHERE id = ?1)
              WHERE id = ?2",
             params![m.id, copy.id],
         )?;
@@ -444,6 +451,22 @@ pub fn insert_message(
     )?;
     touch_conversation(conn, conversation_id)?;
     get_message(conn, &id)
+}
+
+/// Stores the pages a reply found with web search, as a JSON list. Only links and titles are
+/// kept: Google's search suggestions must not be stored, so they never get here.
+pub fn set_web_sources(conn: &Connection, id: &str, json: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE messages SET web_sources = ?1 WHERE id = ?2",
+        params![json, id],
+    )?;
+    Ok(())
+}
+
+/// Marks a reply as written in general chat.
+pub fn mark_general(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute("UPDATE messages SET general = 1 WHERE id = ?1", [id])?;
+    Ok(())
 }
 
 fn touch_conversation(conn: &Connection, id: &str) -> Result<()> {
@@ -766,6 +789,7 @@ mod tests {
         );
         set_turns(&conn, &a.id, "[{\"role\":\"model\",\"parts\":[]}]").unwrap();
         set_citations(&conn, &a.id, "[{\"handle\":1,\"status\":\"ok\"}]").unwrap();
+        mark_general(&conn, &a.id).unwrap();
         let s = sources::NewSource {
             passage_id: "p1",
             document_id: "d1",
@@ -781,6 +805,10 @@ mod tests {
         let turns = turns_by_message(&conn, &f.id).unwrap();
         assert_eq!(turns.len(), 1, "only the reply had turns");
         assert_eq!(turns[&copied[1].id], "[{\"role\":\"model\",\"parts\":[]}]");
+        assert!(
+            !copied[0].general && copied[1].general,
+            "the marker is copied"
+        );
         let citations: Option<String> = conn
             .query_row(
                 "SELECT citations FROM messages WHERE id = ?1",

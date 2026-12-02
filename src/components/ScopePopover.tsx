@@ -1,4 +1,4 @@
-import { BooksIcon, CheckIcon } from "@phosphor-icons/react";
+import { BooksIcon, ChatCircleIcon, CheckIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import {
 	Dialog,
@@ -9,11 +9,12 @@ import {
 	Popover,
 	Button as RacButton,
 	type Selection,
+	Switch,
 } from "react-aria-components";
 import type { Document, Scope } from "../lib/bindings";
 import { cx, focus, ITEM, POPOVER } from "./ui";
 
-type Kind = "project" | "library" | "documents";
+type Kind = "project" | "library" | "documents" | "general";
 
 const STATUS_NOTE: Record<Document["status"], string> = {
 	queued: "Waiting",
@@ -60,12 +61,18 @@ export function ScopePopover({
 	const chosen =
 		value?.kind === "documents" ? value.ids.filter((i) => known.has(i)) : [];
 
+	const web = value?.kind === "general" && !!value.web;
+
 	const label =
 		kind === "project"
 			? "This project"
 			: kind === "library"
 				? "Whole library"
-				: `${chosen.length} ${chosen.length === 1 ? "document" : "documents"}`;
+				: kind === "general"
+					? web
+						? "General + web"
+						: "General chat"
+					: `${chosen.length} ${chosen.length === 1 ? "document" : "documents"}`;
 
 	const shown = useMemo(() => {
 		const q = filter.trim().toLowerCase();
@@ -108,6 +115,11 @@ export function ScopePopover({
 			name: "Chosen documents",
 			note: "Pick the papers to use",
 		},
+		{
+			kind: "general",
+			name: "General chat",
+			note: "No sources. Answers aren't checked against your documents",
+		},
 	];
 
 	return (
@@ -127,7 +139,11 @@ export function ScopePopover({
 					focus,
 				)}
 			>
-				<BooksIcon className="size-[17px]" />
+				{kind === "general" ? (
+					<ChatCircleIcon className="size-[17px]" />
+				) : (
+					<BooksIcon className="size-[17px]" />
+				)}
 				<span className="max-w-32 truncate">{label}</span>
 			</RacButton>
 			<Popover placement="top end" className={`w-80 p-1.5 ${POPOVER}`}>
@@ -224,6 +240,9 @@ export function ScopePopover({
 									const next = String([...keys][0]) as Kind;
 									if (next === "documents") return startPicking();
 									if (next === kind && value) return;
+									if (next === "general")
+										// Web search starts on; the switch below turns it off and stays in view.
+										return onChange({ kind: "general", web: true });
 									choose({ kind: next });
 								}}
 								className="outline-none"
@@ -233,7 +252,10 @@ export function ScopePopover({
 										key={o.kind}
 										id={o.kind}
 										textValue={o.name}
-										className={`${ITEM} flex items-start justify-between gap-3`}
+										className={cx(
+											`${ITEM} flex items-start justify-between gap-3`,
+											o.kind === "general" && "mt-1 border-t border-border",
+										)}
 									>
 										{({ isSelected }) => (
 											<>
@@ -260,6 +282,30 @@ export function ScopePopover({
 									</ListBoxItem>
 								))}
 							</ListBox>
+							{kind === "general" && (
+								<Switch
+									isSelected={web}
+									onChange={(on) => onChange({ kind: "general", web: on })}
+									className={cx(
+										"group mx-1 mt-1 flex items-start justify-between gap-3 rounded-md px-2.5 py-2",
+										focus,
+									)}
+								>
+									<span className="flex flex-col">
+										<span className="text-[13px]">Search the web</span>
+										<span className="text-xs text-muted-foreground">
+											Sends your question to the provider's search. Each search
+											can cost extra.
+										</span>
+									</span>
+									<span
+										aria-hidden
+										className="mt-0.5 h-5 w-9 shrink-0 rounded-full bg-border p-0.5 transition-colors group-data-[selected]:bg-primary"
+									>
+										<span className="block size-4 rounded-full bg-background transition-transform group-data-[selected]:translate-x-4" />
+									</span>
+								</Switch>
+							)}
 							{kind === "documents" && (
 								<RacButton
 									onPress={startPicking}

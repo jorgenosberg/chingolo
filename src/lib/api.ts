@@ -224,6 +224,8 @@ export const api = {
 	getUsage: (period: UsagePeriod) => unwrap(commands.getUsage(period)),
 	getConversationCost: (id: string) => unwrap(commands.getConversationCost(id)),
 	showLogs: () => unwrap(commands.showLogs()),
+	setWindowTheme: (theme: string) => unwrap(commands.setWindowTheme(theme)),
+	openWebLink: (url: string) => unwrap(commands.openWebLink(url)),
 	setPricesAutoUpdate: (enabled: boolean) =>
 		unwrap(commands.setPricesAutoUpdate(enabled)),
 	updatePricesNow: () => unwrap(commands.updatePricesNow()),

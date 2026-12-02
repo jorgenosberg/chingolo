@@ -58,6 +58,7 @@ pub fn scope_for(conn: &Connection, conv: &Conversation) -> Result<Option<DocFil
             None => return Ok(None),
         },
         Some(Scope::Documents { ids }) => DocFilter::Documents(ids.clone()),
+        Some(Scope::General { .. }) => return Ok(None),
     };
     Ok((repo::ready_document_count(conn, &filter)? > 0).then_some(filter))
 }

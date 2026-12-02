@@ -84,6 +84,8 @@ pub async fn rerank(ctx: &RerankCtx, query: &str, hits: Vec<SearchHit>) -> Resul
         turns: vec![Turn::text(TurnRole::User, prompt(query, &hits))],
         tools: Vec::new(),
         no_tool_calls: false,
+        web_search: false,
+        progress: false,
     };
     let (reply, tokens) = collect_text(&ctx.provider, &ctx.api_key, request, TIMEOUT).await?;
     let order = parse_order(&reply, hits.len());

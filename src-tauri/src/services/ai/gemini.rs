@@ -9,9 +9,9 @@ use tokio::sync::mpsc;
 use super::sse::SseParser;
 use super::{
     Capabilities, EventStream, FinishReason, GenerationEvent, GenerationRequest, Part, Provider,
-    Turn, TurnRole, merge_turns,
+    Turn, TurnRole, WebResults, merge_turns,
 };
-use crate::domain::ModelInfo;
+use crate::domain::{ModelInfo, WebSource};
 use crate::error::{AppError, Result};
 use crate::services::pricing;
 
@@ -140,9 +140,10 @@ async fn stream_inner(
     tx: &mpsc::Sender<Result<GenerationEvent>>,
 ) -> Result<()> {
     let url = format!("{base}/models/{}:streamGenerateContent", request.model);
-    let body = build_body(&request);
+    let mut sent = request.clone();
     let mut attempt = 0;
     let resp = loop {
+        let body = build_body(&sent);
         let resp = client
             .post(&url)
             .query(&[("alt", "sse")])
@@ -158,12 +159,23 @@ async fn stream_inner(
             tokio::time::sleep(retry_delay).await;
             continue;
         }
+        // Thought summaries are a nicety. If the model refuses the field, ask again without it.
+        if resp.status().as_u16() == 400 && sent.progress {
+            let text = resp.text().await.unwrap_or_default();
+            if text.to_lowercase().contains("thinking") || text.to_lowercase().contains("thought") {
+                log::warn!("gemini rejected thought summaries, retrying without: {text}");
+                sent.progress = false;
+                continue;
+            }
+            return Err(AppError::Provider(describe_error(400, &text)));
+        }
         break check_status(resp).await?;
     };
 
     let mut parser = SseParser::default();
     let mut state = ChunkState::default();
     let mut bytes = resp.bytes_stream();
+    let (started, mut chunks) = (std::time::Instant::now(), 0u32);
     loop {
         let next = tokio::time::timeout(IDLE_TIMEOUT, bytes.next())
             .await
@@ -178,6 +190,14 @@ async fn stream_inner(
             }
             let value: Value = serde_json::from_str(&p)
                 .map_err(|e| AppError::Provider(format!("Unexpected Gemini response: {e}")))?;
+            if request.web_search {
+                chunks += 1;
+                log::info!(
+                    "gemini web chunk {chunks} at {} ms: {}",
+                    started.elapsed().as_millis(),
+                    describe_chunk(&value)
+                );
+            }
             for ev in parse_chunk(&value, &mut state)? {
                 if tx.send(Ok(ev)).await.is_err() {
                     return Ok(());
@@ -188,6 +208,71 @@ async fn stream_inner(
             return Ok(());
         }
     }
+}
+
+/// The title of a thought summary: Gemini opens each with a bold heading, else its first line.
+fn thought_title(text: &str) -> Option<String> {
+    let text = text.trim();
+    let title = match text.strip_prefix("**").and_then(|t| t.split_once("**")) {
+        Some((title, _)) => title,
+        None => text.lines().next()?,
+    };
+    let title: String = title
+        .trim()
+        .trim_matches(['*', '#', ' '])
+        .chars()
+        .take(80)
+        .collect();
+    (!title.is_empty()).then_some(title)
+}
+
+/// One line on what a streamed chunk holds, to see when search progress and results arrive. It
+/// logs kinds and sizes only, never the reply's text.
+fn describe_chunk(v: &Value) -> String {
+    let cand = v.pointer("/candidates/0");
+    let parts = cand
+        .and_then(|c| c.pointer("/content/parts"))
+        .and_then(Value::as_array);
+    let kinds: Vec<String> = parts
+        .into_iter()
+        .flatten()
+        .map(|p| {
+            let thought = p.get("thought").and_then(Value::as_bool) == Some(true);
+            if p.get("functionCall").is_some() {
+                "functionCall".to_string()
+            } else if p.get("toolCall").is_some() {
+                "toolCall".to_string()
+            } else if p.get("toolResponse").is_some() {
+                "toolResponse".to_string()
+            } else if let Some(t) = p.get("text").and_then(Value::as_str) {
+                let kind = if thought { "thought" } else { "text" };
+                format!("{kind}({} chars)", t.chars().count())
+            } else {
+                let keys: Vec<&str> = p
+                    .as_object()
+                    .map(|o| o.keys().map(String::as_str).collect())
+                    .unwrap_or_default();
+                format!("other{keys:?}")
+            }
+        })
+        .collect();
+    let g = cand.and_then(|c| c.get("groundingMetadata"));
+    let count = |k: &str| {
+        g.and_then(|g| g.get(k))
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len)
+    };
+    format!(
+        "parts [{}], grounding: {} queries, {} pages, {} supports, suggestions {}, finish {}",
+        kinds.join(", "),
+        count("webSearchQueries"),
+        count("groundingChunks"),
+        count("groundingSupports"),
+        g.is_some_and(|g| g.pointer("/searchEntryPoint/renderedContent").is_some()),
+        cand.and_then(|c| c.get("finishReason"))
+            .and_then(Value::as_str)
+            .unwrap_or("-")
+    )
 }
 
 pub fn build_body(req: &GenerationRequest) -> Value {
@@ -205,18 +290,69 @@ pub fn build_body(req: &GenerationRequest) -> Value {
     if let Some(system) = &req.system {
         body["systemInstruction"] = json!({ "parts": [{ "text": system }] });
     }
+    let mut tools: Vec<Value> = Vec::new();
     if !req.tools.is_empty() {
         let declarations: Vec<Value> = req
             .tools
             .iter()
             .map(|t| json!({ "name": t.name, "description": t.description, "parametersJsonSchema": t.parameters }))
             .collect();
-        body["tools"] = json!([{ "functionDeclarations": declarations }]);
+        tools.push(json!({ "functionDeclarations": declarations }));
         if req.no_tool_calls {
             body["toolConfig"] = json!({ "functionCallingConfig": { "mode": "NONE" } });
         }
     }
+    if req.progress {
+        body["generationConfig"] = json!({ "thinkingConfig": { "includeThoughts": true } });
+    }
+    // Grounding with Google Search. Its terms require showing the search suggestions it returns.
+    if req.web_search {
+        tools.push(json!({ "google_search": {} }));
+    }
+    if !tools.is_empty() {
+        body["tools"] = json!(tools);
+    }
     body
+}
+
+/// The pages and search suggestions in a candidate's `groundingMetadata`.
+fn web_results(cand: &Value) -> Option<WebResults> {
+    let g = cand.get("groundingMetadata")?;
+    let mut sources: Vec<WebSource> = Vec::new();
+    for chunk in g
+        .get("groundingChunks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(url) = chunk
+            .pointer("/web/uri")
+            .and_then(Value::as_str)
+            .filter(|u| !u.is_empty())
+        else {
+            continue;
+        };
+        if sources.iter().any(|s| s.url == url) {
+            continue;
+        }
+        let title = chunk
+            .pointer("/web/title")
+            .and_then(Value::as_str)
+            .unwrap_or(url);
+        sources.push(WebSource {
+            title: title.to_string(),
+            url: url.to_string(),
+        });
+    }
+    let suggestions = g
+        .pointer("/searchEntryPoint/renderedContent")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    (!sources.is_empty() || suggestions.is_some()).then_some(WebResults {
+        sources,
+        suggestions,
+    })
 }
 
 /// A model turn that came from Gemini goes back exactly as received, because Gemini 3 rejects a
@@ -273,6 +409,14 @@ pub fn parse_chunk(v: &Value, state: &mut ChunkState) -> Result<Vec<GenerationEv
         if let Some(parts) = cand.pointer("/content/parts").and_then(Value::as_array) {
             for part in parts {
                 if part.get("thought").and_then(Value::as_bool) == Some(true) {
+                    // Summaries are shown as a status and never kept or replayed.
+                    if let Some(title) = part
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .and_then(thought_title)
+                    {
+                        out.push(GenerationEvent::Progress(title));
+                    }
                     continue;
                 }
                 // Kept as received, including empty parts that only carry a thought signature.
@@ -302,6 +446,7 @@ pub fn parse_chunk(v: &Value, state: &mut ChunkState) -> Result<Vec<GenerationEv
                 }
             }
         }
+        out.extend(web_results(cand).map(GenerationEvent::Web));
         if let Some(reason) = cand.get("finishReason").and_then(Value::as_str)
             && !reason.is_empty()
         {
@@ -475,6 +620,8 @@ mod tests {
             turns,
             tools: Vec::new(),
             no_tool_calls: false,
+            web_search: false,
+            progress: false,
         }
     }
 
@@ -560,6 +707,97 @@ mod tests {
         assert_eq!(b["contents"][0]["parts"][0]["text"], "hi\n\nagain");
         assert_eq!(b["contents"][1]["role"], "model");
         assert!(b.get("tools").is_none());
+    }
+
+    #[test]
+    fn thought_summaries_are_requested_and_shown_as_progress_but_never_kept() {
+        let mut req = request(vec![]);
+        assert!(build_body(&req).get("generationConfig").is_none());
+        req.progress = true;
+        assert_eq!(
+            build_body(&req)["generationConfig"]["thinkingConfig"]["includeThoughts"],
+            true
+        );
+
+        assert_eq!(
+            thought_title("**Comparing rate sources**\n\nI will look at..."),
+            Some("Comparing rate sources".to_string())
+        );
+        assert_eq!(
+            thought_title("Looking at the question\nmore"),
+            Some("Looking at the question".to_string())
+        );
+        assert_eq!(thought_title("  "), None);
+
+        let chunk = json!({ "candidates": [{ "content": { "parts": [
+            { "text": "**Searching for rates**\n\nbody", "thought": true }
+        ] } }] });
+        let mut state = ChunkState::default();
+        let events = parse_chunk(&chunk, &mut state).unwrap();
+        assert_eq!(
+            events,
+            vec![GenerationEvent::Progress("Searching for rates".into())]
+        );
+        assert!(
+            state.parts.is_empty(),
+            "the summary is not part of the replay"
+        );
+    }
+
+    #[test]
+    fn a_chunk_is_described_without_its_text() {
+        let chunk = json!({ "candidates": [{
+            "content": { "parts": [{ "text": "secret words" }, { "text": "t", "thought": true }, { "thoughtSignature": "s" }] },
+            "groundingMetadata": { "webSearchQueries": ["q"], "groundingChunks": [{}, {}] }
+        }] });
+        let line = describe_chunk(&chunk);
+        assert!(line.contains("text(12 chars), thought(1 chars), other[\"thoughtSignature\"]"));
+        assert!(line.contains("1 queries, 2 pages, 0 supports, suggestions false, finish -"));
+        assert!(!line.contains("secret"));
+    }
+
+    #[test]
+    fn web_search_adds_google_search_and_reads_grounding_metadata() {
+        let mut req = request(vec![]);
+        assert!(build_body(&req).get("tools").is_none());
+        req.web_search = true;
+        assert_eq!(build_body(&req)["tools"], json!([{ "google_search": {} }]));
+
+        let chunk = json!({
+            "candidates": [{
+                "content": { "role": "model", "parts": [{ "text": "Oslo." }] },
+                "finishReason": "STOP",
+                "groundingMetadata": {
+                    "webSearchQueries": ["capital of norway"],
+                    "searchEntryPoint": { "renderedContent": "<div>suggestions</div>" },
+                    "groundingChunks": [
+                        { "web": { "uri": "https://g.example/1", "title": "one.example" } },
+                        { "web": { "uri": "https://g.example/1", "title": "dup" } },
+                        { "web": { "uri": "https://g.example/2" } }
+                    ]
+                }
+            }]
+        });
+        let events = parse_chunk(&chunk, &mut ChunkState::default()).unwrap();
+        let web = events
+            .iter()
+            .find_map(|e| match e {
+                GenerationEvent::Web(w) => Some(w.clone()),
+                _ => None,
+            })
+            .expect("a web event");
+        assert_eq!(web.suggestions.as_deref(), Some("<div>suggestions</div>"));
+        assert_eq!(web.sources.len(), 2);
+        assert_eq!(
+            web.sources[1].title, "https://g.example/2",
+            "url stands in for a missing title"
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, GenerationEvent::Finished(_))),
+            "the finish still comes through"
+        );
     }
 
     #[test]
@@ -814,6 +1052,8 @@ mod tests {
                 }),
             }],
             no_tool_calls: false,
+            web_search: false,
+            progress: false,
         };
         let mut call = None;
         let mut replay = None;

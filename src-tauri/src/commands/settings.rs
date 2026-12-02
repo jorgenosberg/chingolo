@@ -1,4 +1,4 @@
-use tauri::State;
+use tauri::{State, Theme, WebviewWindow};
 
 use crate::domain::{AppSettings, ModelInfo, ModelList, ProviderError, SettingsPatch};
 use crate::error::{AppError, CmdResult};
@@ -6,6 +6,21 @@ use crate::persistence::settings as repo;
 use crate::security;
 use crate::services::reporting;
 use crate::state::AppState;
+
+/// Makes the window's appearance follow the app's theme setting ("light", "dark" or "system"), so
+/// embedded content that reads `prefers-color-scheme` (Google's search suggestions) matches the app.
+#[tauri::command]
+#[specta::specta]
+pub fn set_window_theme(window: WebviewWindow, theme: String) -> CmdResult<()> {
+    let theme = match theme.as_str() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    };
+    window
+        .set_theme(theme)
+        .map_err(|e| AppError::Internal(e.to_string()).into())
+}
 
 /// Provider ids that have a key in the Keychain, in a fixed order, and the Keychain's error if it
 /// couldn't be read. A locked or missing keychain reads as no keys, so the app still opens and

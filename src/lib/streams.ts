@@ -49,6 +49,27 @@ export function bindMessage(conversationId: string, messageId: string) {
 	emit();
 }
 
+/**
+ * Google's search suggestions for replies written in this session, by message id. Google's terms
+ * don't allow storing them, so they live in memory only and are gone when the app closes.
+ */
+const suggestions = new Map<string, string>();
+
+export function setWebSuggestions(messageId: string, html: string) {
+	suggestions.set(messageId, html);
+	emit();
+}
+
+export function useWebSuggestions(messageId: string): string | undefined {
+	return useSyncExternalStore(
+		(cb) => {
+			listeners.add(cb);
+			return () => listeners.delete(cb);
+		},
+		() => suggestions.get(messageId),
+	);
+}
+
 export function endStream(conversationId: string) {
 	if (replies.delete(conversationId)) emit();
 }

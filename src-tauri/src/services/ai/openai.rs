@@ -14,9 +14,9 @@ use tokio::sync::mpsc;
 use super::sse::SseParser;
 use super::{
     Capabilities, EventStream, FinishReason, GenerationEvent, GenerationRequest, Part, Provider,
-    Turn, TurnRole, merge_turns,
+    Turn, TurnRole, WebResults, merge_turns,
 };
-use crate::domain::ModelInfo;
+use crate::domain::{ModelInfo, WebSource};
 use crate::error::{AppError, Result};
 use crate::services::pricing;
 
@@ -243,26 +243,77 @@ pub fn build_body(req: &GenerationRequest) -> Value {
     if let Some(system) = &req.system {
         body["instructions"] = json!(system);
     }
-    if !req.tools.is_empty() {
-        let tools: Vec<Value> = req
-            .tools
-            .iter()
-            .map(|t| {
-                json!({
-                    "type": "function",
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.parameters,
-                    "strict": false,
-                })
+    let mut tools: Vec<Value> = req
+        .tools
+        .iter()
+        .map(|t| {
+            json!({
+                "type": "function",
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.parameters,
+                "strict": false,
             })
-            .collect();
+        })
+        .collect();
+    // The hosted search tool. `tool_choice: none` would forbid it too, which is why chat never
+    // combines it with declared-only function tools.
+    if req.web_search {
+        tools.push(json!({ "type": "web_search" }));
+    }
+    if !tools.is_empty() {
         body["tools"] = json!(tools);
         if req.no_tool_calls {
             body["tool_choice"] = json!("none");
         }
     }
     body
+}
+
+/// The pages a finished response cites: `url_citation` annotations on its message text.
+fn web_results(resp: &Value) -> Option<WebResults> {
+    let mut sources: Vec<WebSource> = Vec::new();
+    for item in resp.get("output")?.as_array()? {
+        if item.get("type").and_then(Value::as_str) != Some("message") {
+            continue;
+        }
+        for part in item
+            .get("content")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for a in part
+                .get("annotations")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if a.get("type").and_then(Value::as_str) != Some("url_citation") {
+                    continue;
+                }
+                let Some(url) = a
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .filter(|u| !u.is_empty())
+                else {
+                    continue;
+                };
+                if sources.iter().any(|s| s.url == url) {
+                    continue;
+                }
+                let title = a.get("title").and_then(Value::as_str).unwrap_or(url);
+                sources.push(WebSource {
+                    title: title.to_string(),
+                    url: url.to_string(),
+                });
+            }
+        }
+    }
+    (!sources.is_empty()).then_some(WebResults {
+        sources,
+        suggestions: None,
+    })
 }
 
 /// A model turn that came from OpenAI goes back as the output items it produced, so encrypted
@@ -411,6 +462,7 @@ pub fn parse_event(v: &Value, state: &mut StreamState) -> Result<Vec<GenerationE
             {
                 out.push(GenerationEvent::Replay(Value::Array(items.clone())));
             }
+            out.extend(web_results(resp).map(GenerationEvent::Web));
             out.extend(usage(resp));
             let reason = if state.calls > 0 {
                 FinishReason::ToolCalls
@@ -604,6 +656,8 @@ mod tests {
             turns,
             tools: Vec::new(),
             no_tool_calls: false,
+            web_search: false,
+            progress: false,
         }
     }
 
@@ -726,6 +780,53 @@ mod tests {
                 .contains("boom")
         );
         assert!(parse_event(&json!({ "type": "error", "message": "bad" }), &mut state).is_err());
+    }
+
+    #[test]
+    fn web_search_adds_the_hosted_tool_and_reads_url_citations() {
+        let mut req = request(vec![]);
+        assert!(build_body(&req).get("tools").is_none());
+        req.web_search = true;
+        let b = build_body(&req);
+        assert_eq!(b["tools"], json!([{ "type": "web_search" }]));
+        assert!(b.get("tool_choice").is_none());
+
+        let done = json!({
+            "type": "response.completed",
+            "response": {
+                "output": [
+                    { "type": "web_search_call", "id": "ws_1", "status": "completed" },
+                    { "type": "message", "id": "msg_1", "content": [{
+                        "type": "output_text",
+                        "text": "Oslo is the capital.",
+                        "annotations": [
+                            { "type": "url_citation", "url": "https://a.example/x", "title": "A", "start_index": 0, "end_index": 4 },
+                            { "type": "url_citation", "url": "https://a.example/x", "title": "A again", "start_index": 5, "end_index": 9 },
+                            { "type": "file_citation", "file_id": "f" }
+                        ]
+                    }] }
+                ],
+                "usage": { "input_tokens": 5, "output_tokens": 2 }
+            }
+        });
+        let events = parse_event(&done, &mut StreamState::default()).unwrap();
+        let web: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                GenerationEvent::Web(w) => Some(w.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(web.len(), 1);
+        assert_eq!(
+            web[0].sources,
+            vec![WebSource {
+                title: "A".into(),
+                url: "https://a.example/x".into()
+            }],
+            "one page once, other annotation kinds ignored"
+        );
+        assert!(web[0].suggestions.is_none());
     }
 
     #[test]
@@ -1022,6 +1123,8 @@ mod tests {
                 }),
             }],
             no_tool_calls: false,
+            web_search: false,
+            progress: false,
         };
         let mut call = None;
         let mut replay = None;
