@@ -1,5 +1,5 @@
 {
-	"fetchedAt": "2026-11-13",
+	"fetchedAt": "2026-12-02",
 	"providers": {
 		"gemini": {
 			"deep-research-max-preview-04-2026": {
@@ -46,25 +46,10 @@
 				],
 				"tool_call": true
 			},
-			"gemini-2.5-computer-use-preview-10-2025": {
-				"cache_read": null,
-				"context": 128000,
-				"deprecated": false,
-				"image_input": true,
-				"input": 1.25,
-				"knowledge": "2025-01",
-				"name": "Gemini 2.5 Computer Use Preview 10-2025",
-				"output": 10.0,
-				"pdf_input": false,
-				"reasoning": true,
-				"release_date": "2025-10-07",
-				"tiers": [],
-				"tool_call": true
-			},
 			"gemini-2.5-flash": {
 				"cache_read": 0.03,
 				"context": 1048576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.3,
 				"knowledge": "2025-01",
@@ -77,17 +62,17 @@
 				"tool_call": true
 			},
 			"gemini-2.5-flash-image": {
-				"cache_read": 0.075,
-				"context": 32768,
+				"cache_read": null,
+				"context": 65536,
 				"deprecated": true,
 				"image_input": true,
 				"input": 0.3,
-				"knowledge": "2024-06",
+				"knowledge": "2025-06",
 				"name": "Nano Banana",
-				"output": 30.0,
+				"output": 2.5,
 				"pdf_input": false,
 				"reasoning": false,
-				"release_date": "2025-08-26",
+				"release_date": "2025-10-02",
 				"tiers": [],
 				"tool_call": false
 			},
@@ -102,14 +87,14 @@
 				"output": 0.4,
 				"pdf_input": true,
 				"reasoning": true,
-				"release_date": "2025-06-17",
+				"release_date": "2025-07-22",
 				"tiers": [],
 				"tool_call": true
 			},
 			"gemini-2.5-flash-preview-tts": {
 				"cache_read": null,
 				"context": 8192,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": false,
 				"input": 0.5,
 				"knowledge": "2025-01",
@@ -122,31 +107,24 @@
 				"tool_call": false
 			},
 			"gemini-2.5-pro": {
-				"cache_read": 0.125,
+				"cache_read": 0.075,
 				"context": 1048576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
-				"input": 1.25,
+				"input": 0.75,
 				"knowledge": "2025-01",
 				"name": "Gemini 2.5 Pro",
-				"output": 10.0,
+				"output": 3.75,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2025-06-17",
-				"tiers": [
-					{
-						"cache_read": 0.25,
-						"input": 2.5,
-						"output": 15.0,
-						"over": 200000
-					}
-				],
+				"tiers": [],
 				"tool_call": true
 			},
 			"gemini-2.5-pro-preview-tts": {
 				"cache_read": null,
 				"context": 8192,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": false,
 				"input": 1.0,
 				"knowledge": "2025-01",
@@ -181,7 +159,7 @@
 				"input": 2.0,
 				"knowledge": "2025-01",
 				"name": "Nano Banana Pro",
-				"output": 120.0,
+				"output": 12.0,
 				"pdf_input": false,
 				"reasoning": true,
 				"release_date": "2026-05-28",
@@ -191,12 +169,12 @@
 			"gemini-3.1-flash-image": {
 				"cache_read": null,
 				"context": 131072,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.5,
 				"knowledge": "2025-01",
 				"name": "Nano Banana 2",
-				"output": 60.0,
+				"output": 3.0,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-05-28",
@@ -206,7 +184,7 @@
 			"gemini-3.1-flash-lite": {
 				"cache_read": 0.025,
 				"context": 1048576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.25,
 				"knowledge": "2025-01",
@@ -226,25 +204,10 @@
 				"input": 0.25,
 				"knowledge": "2025-01",
 				"name": "Nano Banana 2 Lite",
-				"output": 30.0,
-				"pdf_input": false,
-				"reasoning": true,
-				"release_date": "2026-06-30",
-				"tiers": [],
-				"tool_call": true
-			},
-			"gemini-3.1-flash-lite-preview": {
-				"cache_read": 0.025,
-				"context": 1048576,
-				"deprecated": true,
-				"image_input": true,
-				"input": 0.25,
-				"knowledge": "2025-01",
-				"name": "Gemini 3.1 Flash Lite Preview",
 				"output": 1.5,
 				"pdf_input": true,
 				"reasoning": true,
-				"release_date": "2026-03-03",
+				"release_date": "2026-06-30",
 				"tiers": [],
 				"tool_call": true
 			},
@@ -266,7 +229,7 @@
 			"gemini-3.1-flash-tts-preview": {
 				"cache_read": null,
 				"context": 8192,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": false,
 				"input": 1.0,
 				"knowledge": "2025-01",
@@ -325,7 +288,7 @@
 			"gemini-3.5-flash": {
 				"cache_read": 0.15,
 				"context": 1048576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 1.5,
 				"knowledge": "2025-01",
@@ -385,7 +348,7 @@
 			"gemini-3.7-flash": {
 				"cache_read": 0.075,
 				"context": 1048576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.75,
 				"knowledge": "2026-03",
@@ -413,14 +376,14 @@
 				"tool_call": true
 			},
 			"gemini-4-argon": {
-				"cache_read": 0.1,
+				"cache_read": 0.2,
 				"context": 1048576,
 				"deprecated": false,
 				"image_input": true,
-				"input": 2.0,
+				"input": 4.0,
 				"knowledge": "2026-03",
 				"name": "Gemini 4 Argon",
-				"output": 10.0,
+				"output": 20.0,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-10-13",
@@ -428,14 +391,14 @@
 				"tool_call": true
 			},
 			"gemini-4-carbon": {
-				"cache_read": 0.1,
+				"cache_read": 0.2,
 				"context": 1048576,
 				"deprecated": false,
 				"image_input": true,
-				"input": 2.0,
+				"input": 4.0,
 				"knowledge": "2026-03",
 				"name": "Gemini 4 Carbon",
-				"output": 10.0,
+				"output": 20.0,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-11-10",
@@ -457,10 +420,25 @@
 				"tiers": [],
 				"tool_call": true
 			},
+			"gemini-4-neon": {
+				"cache_read": 0.15,
+				"context": 1048576,
+				"deprecated": false,
+				"image_input": true,
+				"input": 3.0,
+				"knowledge": "2026-03",
+				"name": "Gemini 4 Neon",
+				"output": 15.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-18",
+				"tiers": [],
+				"tool_call": true
+			},
 			"gemini-embedding-001": {
 				"cache_read": null,
 				"context": 2048,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": false,
 				"input": 0.15,
 				"knowledge": "2025-05",
@@ -468,7 +446,7 @@
 				"output": 0.0,
 				"pdf_input": false,
 				"reasoning": false,
-				"release_date": "2025-05-20",
+				"release_date": "2025-07-14",
 				"tiers": [],
 				"tool_call": false
 			},
@@ -493,12 +471,12 @@
 				"deprecated": false,
 				"image_input": true,
 				"input": 0.75,
-				"knowledge": "2026-03",
+				"knowledge": null,
 				"name": "Gemini Flash Latest",
 				"output": 3.75,
 				"pdf_input": true,
 				"reasoning": true,
-				"release_date": "2026-08-13",
+				"release_date": "2026-09-02",
 				"tiers": [],
 				"tool_call": true
 			},
@@ -568,103 +546,13 @@
 				"release_date": "2026-04-02",
 				"tiers": [],
 				"tool_call": true
-			},
-			"lyria-3-clip-preview": {
-				"cache_read": null,
-				"context": 1048576,
-				"deprecated": false,
-				"image_input": true,
-				"input": 0.0,
-				"knowledge": null,
-				"name": "Lyria 3 Clip Preview",
-				"output": 0.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2026-03-25",
-				"tiers": [],
-				"tool_call": false
-			},
-			"lyria-3-pro-preview": {
-				"cache_read": null,
-				"context": 1048576,
-				"deprecated": false,
-				"image_input": true,
-				"input": 0.0,
-				"knowledge": null,
-				"name": "Lyria 3 Pro Preview",
-				"output": 0.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2026-03-25",
-				"tiers": [],
-				"tool_call": false
 			}
 		},
 		"openai": {
-			"chatgpt-image-latest": {
-				"cache_read": 1.25,
-				"context": 0,
-				"deprecated": true,
-				"image_input": true,
-				"input": 5.0,
-				"knowledge": null,
-				"name": "chatgpt-image-latest",
-				"output": 10.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2025-12-16",
-				"tiers": [],
-				"tool_call": false
-			},
-			"gpt-3.5-turbo": {
-				"cache_read": 0.0,
-				"context": 16385,
-				"deprecated": true,
-				"image_input": false,
-				"input": 0.5,
-				"knowledge": "2021-09-01",
-				"name": "GPT-3.5-turbo",
-				"output": 1.5,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2023-03-01",
-				"tiers": [],
-				"tool_call": false
-			},
-			"gpt-4": {
-				"cache_read": null,
-				"context": 8192,
-				"deprecated": true,
-				"image_input": false,
-				"input": 30.0,
-				"knowledge": "2023-11",
-				"name": "GPT-4",
-				"output": 60.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2023-11-06",
-				"tiers": [],
-				"tool_call": true
-			},
-			"gpt-4-turbo": {
-				"cache_read": null,
-				"context": 128000,
-				"deprecated": true,
-				"image_input": true,
-				"input": 10.0,
-				"knowledge": "2023-12",
-				"name": "GPT-4 Turbo",
-				"output": 30.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2023-11-06",
-				"tiers": [],
-				"tool_call": true
-			},
 			"gpt-4.1": {
 				"cache_read": 0.5,
 				"context": 1047576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 2.0,
 				"knowledge": "2024-04",
@@ -679,7 +567,7 @@
 			"gpt-4.1-mini": {
 				"cache_read": 0.1,
 				"context": 1047576,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.4,
 				"knowledge": "2024-04",
@@ -691,25 +579,10 @@
 				"tiers": [],
 				"tool_call": true
 			},
-			"gpt-4.1-nano": {
-				"cache_read": 0.025,
-				"context": 1047576,
-				"deprecated": true,
-				"image_input": true,
-				"input": 0.1,
-				"knowledge": "2024-04",
-				"name": "GPT-4.1 nano",
-				"output": 0.4,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2025-04-14",
-				"tiers": [],
-				"tool_call": true
-			},
 			"gpt-4o": {
 				"cache_read": 1.25,
 				"context": 128000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 2.5,
 				"knowledge": "2023-09",
@@ -721,25 +594,10 @@
 				"tiers": [],
 				"tool_call": true
 			},
-			"gpt-4o-2024-05-13": {
-				"cache_read": null,
-				"context": 128000,
-				"deprecated": true,
-				"image_input": true,
-				"input": 5.0,
-				"knowledge": "2023-09",
-				"name": "GPT-4o (2024-05-13)",
-				"output": 15.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2024-05-13",
-				"tiers": [],
-				"tool_call": true
-			},
 			"gpt-4o-2024-08-06": {
 				"cache_read": 1.25,
 				"context": 128000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 2.5,
 				"knowledge": "2023-09",
@@ -754,7 +612,7 @@
 			"gpt-4o-2024-11-20": {
 				"cache_read": 1.25,
 				"context": 128000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 2.5,
 				"knowledge": "2023-09",
@@ -769,7 +627,7 @@
 			"gpt-4o-mini": {
 				"cache_read": 0.075,
 				"context": 128000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.15,
 				"knowledge": "2023-09",
@@ -784,7 +642,7 @@
 			"gpt-5": {
 				"cache_read": 0.125,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 1.25,
 				"knowledge": "2024-09-30",
@@ -799,7 +657,7 @@
 			"gpt-5-mini": {
 				"cache_read": 0.025,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.25,
 				"knowledge": "2024-05-30",
@@ -814,7 +672,7 @@
 			"gpt-5-nano": {
 				"cache_read": 0.005,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.05,
 				"knowledge": "2024-05-30",
@@ -829,7 +687,7 @@
 			"gpt-5-pro": {
 				"cache_read": null,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 15.0,
 				"knowledge": "2024-09-30",
@@ -844,7 +702,7 @@
 			"gpt-5.1": {
 				"cache_read": 0.125,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 1.25,
 				"knowledge": "2024-09-30",
@@ -889,26 +747,11 @@
 			"gpt-5.3-codex": {
 				"cache_read": 0.175,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 1.75,
 				"knowledge": "2025-08-31",
 				"name": "GPT-5.3 Codex",
-				"output": 14.0,
-				"pdf_input": true,
-				"reasoning": true,
-				"release_date": "2026-02-05",
-				"tiers": [],
-				"tool_call": true
-			},
-			"gpt-5.3-codex-spark": {
-				"cache_read": 0.175,
-				"context": 128000,
-				"deprecated": false,
-				"image_input": true,
-				"input": 1.75,
-				"knowledge": "2025-08-31",
-				"name": "GPT-5.3 Codex Spark",
 				"output": 14.0,
 				"pdf_input": true,
 				"reasoning": true,
@@ -956,7 +799,7 @@
 			"gpt-5.4-nano": {
 				"cache_read": 0.02,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 0.2,
 				"knowledge": "2025-08-31",
@@ -1035,22 +878,22 @@
 				"tool_call": true
 			},
 			"gpt-5.6": {
-				"cache_read": 0.4,
+				"cache_read": 0.5,
 				"context": 1050000,
 				"deprecated": false,
 				"image_input": true,
-				"input": 4.0,
+				"input": 5.0,
 				"knowledge": "2026-02-16",
 				"name": "GPT-5.6",
-				"output": 20.0,
+				"output": 30.0,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-07-09",
 				"tiers": [
 					{
-						"cache_read": 0.8,
-						"input": 8.0,
-						"output": 30.0,
+						"cache_read": 1.0,
+						"input": 10.0,
+						"output": 45.0,
 						"over": 272000
 					}
 				],
@@ -1079,22 +922,22 @@
 				"tool_call": true
 			},
 			"gpt-5.6-sol": {
-				"cache_read": 0.4,
+				"cache_read": 0.5,
 				"context": 1050000,
 				"deprecated": false,
 				"image_input": true,
-				"input": 4.0,
+				"input": 5.0,
 				"knowledge": "2026-02-16",
 				"name": "GPT-5.6 Sol",
-				"output": 20.0,
+				"output": 30.0,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-07-09",
 				"tiers": [
 					{
-						"cache_read": 0.8,
-						"input": 8.0,
-						"output": 30.0,
+						"cache_read": 1.0,
+						"input": 10.0,
+						"output": 45.0,
 						"over": 272000
 					}
 				],
@@ -1134,6 +977,28 @@
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-09-04",
+				"tiers": [
+					{
+						"cache_read": 2.0,
+						"input": 20.0,
+						"output": 75.0,
+						"over": 272000
+					}
+				],
+				"tool_call": true
+			},
+			"gpt-6-astra-healthcare": {
+				"cache_read": 1.0,
+				"context": 1050000,
+				"deprecated": false,
+				"image_input": true,
+				"input": 10.0,
+				"knowledge": "2026-04-30",
+				"name": "GPT-6 Astra Healthcare",
+				"output": 50.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-24",
 				"tiers": [
 					{
 						"cache_read": 2.0,
@@ -1210,6 +1075,28 @@
 				],
 				"tool_call": true
 			},
+			"gpt-6.1-sol-healthcare": {
+				"cache_read": 0.1,
+				"context": 1050000,
+				"deprecated": false,
+				"image_input": true,
+				"input": 2.0,
+				"knowledge": "2026-04-30",
+				"name": "GPT-6.1 Sol Healthcare",
+				"output": 10.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-24",
+				"tiers": [
+					{
+						"cache_read": 0.2,
+						"input": 4.0,
+						"output": 15.0,
+						"over": 272000
+					}
+				],
+				"tool_call": true
+			},
 			"gpt-6.1-terra": {
 				"cache_read": 0.05,
 				"context": 1050000,
@@ -1232,23 +1119,111 @@
 				],
 				"tool_call": true
 			},
-			"gpt-daybreak-blue-latest": {
+			"gpt-6.2-astra": {
 				"cache_read": 0.4,
 				"context": 1050000,
 				"deprecated": false,
 				"image_input": true,
-				"input": 4.0,
+				"input": 8.0,
+				"knowledge": "2026-05-18",
+				"name": "GPT-6.2 Astra",
+				"output": 40.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-17",
+				"tiers": [
+					{
+						"cache_read": 0.8,
+						"input": 16.0,
+						"output": 60.0,
+						"over": 272000
+					}
+				],
+				"tool_call": true
+			},
+			"gpt-6.2-astra-healthcare": {
+				"cache_read": 0.4,
+				"context": 1050000,
+				"deprecated": false,
+				"image_input": true,
+				"input": 8.0,
+				"knowledge": "2026-05-18",
+				"name": "GPT-6.2 Astra Healthcare",
+				"output": 40.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-24",
+				"tiers": [
+					{
+						"cache_read": 0.8,
+						"input": 16.0,
+						"output": 60.0,
+						"over": 272000
+					}
+				],
+				"tool_call": true
+			},
+			"gpt-6.2-sol": {
+				"cache_read": 0.1,
+				"context": 1050000,
+				"deprecated": false,
+				"image_input": true,
+				"input": 2.0,
+				"knowledge": "2026-06-01",
+				"name": "GPT-6.2 Sol",
+				"output": 10.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-17",
+				"tiers": [
+					{
+						"cache_read": 0.2,
+						"input": 4.0,
+						"output": 15.0,
+						"over": 272000
+					}
+				],
+				"tool_call": true
+			},
+			"gpt-6.2-sol-healthcare": {
+				"cache_read": 0.1,
+				"context": 1050000,
+				"deprecated": false,
+				"image_input": true,
+				"input": 2.0,
+				"knowledge": "2026-06-01",
+				"name": "GPT-6.2 Sol Healthcare",
+				"output": 10.0,
+				"pdf_input": true,
+				"reasoning": true,
+				"release_date": "2026-11-24",
+				"tiers": [
+					{
+						"cache_read": 0.2,
+						"input": 4.0,
+						"output": 15.0,
+						"over": 272000
+					}
+				],
+				"tool_call": true
+			},
+			"gpt-daybreak-blue-latest": {
+				"cache_read": 0.5,
+				"context": 1050000,
+				"deprecated": true,
+				"image_input": true,
+				"input": 5.0,
 				"knowledge": "2026-02-16",
 				"name": "Daybreak Blue",
-				"output": 20.0,
+				"output": 30.0,
 				"pdf_input": true,
 				"reasoning": true,
 				"release_date": "2026-08-07",
 				"tiers": [
 					{
-						"cache_read": 0.8,
-						"input": 8.0,
-						"output": 30.0,
+						"cache_read": 1.0,
+						"input": 10.0,
+						"output": 45.0,
 						"over": 272000
 					}
 				],
@@ -1257,7 +1232,7 @@
 			"gpt-daybreak-red-latest": {
 				"cache_read": 1.25,
 				"context": 400000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 12.5,
 				"knowledge": "2026-02-16",
@@ -1269,85 +1244,10 @@
 				"tiers": [],
 				"tool_call": true
 			},
-			"gpt-image-1.5": {
-				"cache_read": 1.25,
-				"context": 0,
-				"deprecated": true,
-				"image_input": true,
-				"input": 5.0,
-				"knowledge": null,
-				"name": "gpt-image-1.5",
-				"output": 10.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2025-11-25",
-				"tiers": [],
-				"tool_call": false
-			},
-			"gpt-image-2": {
-				"cache_read": 1.25,
-				"context": 0,
-				"deprecated": false,
-				"image_input": true,
-				"input": 5.0,
-				"knowledge": null,
-				"name": "gpt-image-2",
-				"output": 30.0,
-				"pdf_input": false,
-				"reasoning": false,
-				"release_date": "2026-04-21",
-				"tiers": [],
-				"tool_call": false
-			},
-			"gpt-realtime-2.1": {
-				"cache_read": 0.4,
-				"context": 128000,
-				"deprecated": false,
-				"image_input": true,
-				"input": 4.0,
-				"knowledge": "2024-09-30",
-				"name": "GPT-Realtime-2.1",
-				"output": 24.0,
-				"pdf_input": false,
-				"reasoning": true,
-				"release_date": "2026-07-06",
-				"tiers": [],
-				"tool_call": true
-			},
-			"o1": {
-				"cache_read": 7.5,
-				"context": 200000,
-				"deprecated": true,
-				"image_input": true,
-				"input": 15.0,
-				"knowledge": "2023-09",
-				"name": "o1",
-				"output": 60.0,
-				"pdf_input": true,
-				"reasoning": true,
-				"release_date": "2024-12-05",
-				"tiers": [],
-				"tool_call": true
-			},
-			"o1-pro": {
-				"cache_read": null,
-				"context": 200000,
-				"deprecated": true,
-				"image_input": true,
-				"input": 150.0,
-				"knowledge": "2023-09",
-				"name": "o1-pro",
-				"output": 600.0,
-				"pdf_input": false,
-				"reasoning": true,
-				"release_date": "2025-03-19",
-				"tiers": [],
-				"tool_call": true
-			},
 			"o3": {
 				"cache_read": 0.5,
 				"context": 200000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 2.0,
 				"knowledge": "2024-05",
@@ -1359,25 +1259,10 @@
 				"tiers": [],
 				"tool_call": true
 			},
-			"o3-mini": {
-				"cache_read": 0.55,
-				"context": 200000,
-				"deprecated": true,
-				"image_input": false,
-				"input": 1.1,
-				"knowledge": "2024-05",
-				"name": "o3-mini",
-				"output": 4.4,
-				"pdf_input": false,
-				"reasoning": true,
-				"release_date": "2024-12-20",
-				"tiers": [],
-				"tool_call": true
-			},
 			"o3-pro": {
 				"cache_read": null,
 				"context": 200000,
-				"deprecated": false,
+				"deprecated": true,
 				"image_input": true,
 				"input": 20.0,
 				"knowledge": "2024-05",
@@ -1386,21 +1271,6 @@
 				"pdf_input": false,
 				"reasoning": true,
 				"release_date": "2025-06-10",
-				"tiers": [],
-				"tool_call": true
-			},
-			"o4-mini": {
-				"cache_read": 0.275,
-				"context": 200000,
-				"deprecated": true,
-				"image_input": true,
-				"input": 1.1,
-				"knowledge": "2024-05",
-				"name": "o4-mini",
-				"output": 4.4,
-				"pdf_input": false,
-				"reasoning": true,
-				"release_date": "2025-04-16",
 				"tiers": [],
 				"tool_call": true
 			},
