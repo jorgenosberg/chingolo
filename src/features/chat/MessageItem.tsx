@@ -7,10 +7,8 @@ import {
 	GitForkIcon,
 	GlobeIcon,
 } from "@phosphor-icons/react";
-import { math } from "@streamdown/math";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, type RefObject, useMemo, useRef, useState } from "react";
-import { Streamdown } from "streamdown";
 import { useDialogs } from "../../components/dialogs";
 import { SelectionPill } from "../../components/SelectionPill";
 import { cx, focus, IconButton } from "../../components/ui";
@@ -18,16 +16,10 @@ import { api } from "../../lib/api";
 import type { Citation, Message } from "../../lib/bindings";
 import { keys, useApiMutation, useSaved } from "../../lib/queries";
 import { useWebSuggestions } from "../../lib/streams";
-import {
-	CiteProvider,
-	citeComponents,
-	citePlugins,
-	citeTags,
-	SourcesList,
-} from "./citations";
+import { CiteProvider, SourcesList } from "./citations";
 import { cleanCopy, writeRich } from "./copy";
+import { Reply } from "./Reply";
 
-const plugins = { math };
 const NO_CITATIONS: Citation[] = [];
 
 export const MessageItem = memo(function MessageItem({
@@ -97,15 +89,7 @@ export const MessageItem = memo(function MessageItem({
 						citations={message.citations ?? NO_CITATIONS}
 						conversationId={message.conversationId}
 					>
-						<Streamdown
-							plugins={plugins}
-							remarkPlugins={citePlugins}
-							components={citeComponents}
-							allowedTags={citeTags}
-							isAnimating={streaming}
-						>
-							{text}
-						</Streamdown>
+						<Reply text={text} streaming={streaming} />
 					</CiteProvider>
 				</div>
 			) : streaming ? (

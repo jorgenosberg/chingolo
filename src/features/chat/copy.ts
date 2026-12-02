@@ -47,7 +47,8 @@ export function cleanCopy(source: Node): { html: string; text: string } {
 	// KaTeX renders each formula twice (MathML and styled HTML). Keep the TeX source.
 	for (const m of root.querySelectorAll(".katex")) {
 		const tex = m.querySelector('annotation[encoding="application/x-tex"]');
-		m.replaceWith(tex?.textContent ? `$${tex.textContent}$` : "");
+		const mark = m.closest(".katex-display") ? "$$" : "$";
+		m.replaceWith(tex?.textContent ? `${mark}${tex.textContent}${mark}` : "");
 	}
 
 	for (const el of root.querySelectorAll(UI)) el.remove();
