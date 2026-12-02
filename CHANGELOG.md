@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+Chat about anything, and look things up on the web.
+
+- The Sources menu in the composer has a new option, General chat. Replies then come from the model's own knowledge instead of your papers, and each one says so under the text. A line in the conversation marks where it switches between general chat and your sources.
+- Choosing General chat turns on web search. A switch in the same menu turns it off. The model searches when a question needs recent or checkable facts, and the pages it used are listed under the reply. Your question goes to OpenAI's or Google's search, and each search can cost extra. With Gemini, Google's search suggestions show under the reply while the app is open.
+- While a reply is being prepared, the status line shows what the model is doing, such as the search it is running or a short note on its thinking.
+- The window follows the app's light or dark setting, also when macOS is set the other way.
+- If you turned on usage statistics, general chat replies, web searches and the Sources option you pick are counted. Nothing from your chats or searches is sent.
+
 ## 0.5.0
 
 Organize what you have saved with tags and folders.
