@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.1
+
+Formulas, scientific notation and code read better, in replies and in your sources.
+
+- Replies show inline formulas properly. Before, only formulas on their own line were drawn, and short ones appeared as raw `$...$`. Years, ranges and percentages stay plain text. Code in replies is highlighted, including R.
+- Copying a reply with a formula gives the LaTeX back, and a formula on its own line keeps its double dollar signs.
+- Superscripts and subscripts in PDFs now come through as such: 10⁶ cells L⁻¹, mg m⁻³, H₂O, xₙ. Minus and times signs set in math fonts are no longer lost, and sums in typeset equations show as ∑. Equations that stand alone on a line stay in place between the paragraphs around them.
+- Code listings in PDFs and Word files keep their line breaks and indentation. Word equations, superscripts, subscripts and Greek letters are read too.
+- Searching for H2O or Ca2+ finds H₂O and Ca²⁺, and 10-5 finds 10⁻⁵.
+- Tables, code and formulas in saved passages and in the Word preview are shown as tables and code instead of plain lines.
+- Papers you added earlier get the new text with "Read again". The Library's selection bar can do it for several at once.
+- When a PDF's symbols can't be read, the model is told to say so instead of guessing.
+
 ## 0.6.0
 
 Chat about anything, and look things up on the web.
