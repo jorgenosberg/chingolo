@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
 
 Chat replies use less of your Gemini or OpenAI credit.
 
