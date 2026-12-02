@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use super::sse::SseParser;
 use super::{
     Capabilities, EventStream, FinishReason, GenerationEvent, GenerationRequest, Part, Provider,
-    Turn, TurnRole, WebResults, merge_turns,
+    Turn, TurnRole, WebResults, merge_turns, thought_title,
 };
 use crate::domain::{ModelInfo, WebSource};
 use crate::error::{AppError, Result};
@@ -175,9 +175,10 @@ async fn stream_inner(
     request: GenerationRequest,
     tx: &mpsc::Sender<Result<GenerationEvent>>,
 ) -> Result<()> {
-    let body = build_body(&request);
+    let mut sent = request.clone();
     let mut attempt = 0;
     let resp = loop {
+        let body = build_body(&sent);
         let resp = client
             .post(format!("{base}/responses"))
             .bearer_auth(api_key)
@@ -191,6 +192,17 @@ async fn stream_inner(
         }
         let wait = retry_after(&resp);
         let text = resp.text().await.unwrap_or_default();
+        // Reasoning summaries are a nicety: some models don't take them, and some accounts must be
+        // verified first. Ask again without.
+        let lower = text.to_lowercase();
+        if status == 400
+            && sent.progress
+            && (lower.contains("summary") || lower.contains("reasoning") || lower.contains("verif"))
+        {
+            log::warn!("openai rejected reasoning summaries, retrying without: {text}");
+            sent.progress = false;
+            continue;
+        }
         // Nothing has streamed yet, so a retry can't repeat anything the user saw.
         if is_retryable(status, &text) && attempt < RETRIES {
             attempt += 1;
@@ -208,6 +220,7 @@ async fn stream_inner(
     let mut parser = SseParser::default();
     let mut state = StreamState::default();
     let mut bytes = resp.bytes_stream();
+    let started = std::time::Instant::now();
     loop {
         let next = tokio::time::timeout(IDLE_TIMEOUT, bytes.next())
             .await
@@ -222,6 +235,23 @@ async fn stream_inner(
             }
             let value: Value = serde_json::from_str(&p)
                 .map_err(|e| AppError::Provider(format!("Unexpected OpenAI response: {e}")))?;
+            // Not the text deltas: a reply sends hundreds of them.
+            if request.web_search
+                && !value
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t.ends_with(".delta"))
+            {
+                log::info!(
+                    "openai web event at {} ms: {} {}",
+                    started.elapsed().as_millis(),
+                    value.get("type").and_then(Value::as_str).unwrap_or("?"),
+                    value
+                        .pointer("/item/type")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                );
+            }
             for ev in parse_event(&value, &mut state)? {
                 if tx.send(Ok(ev)).await.is_err() {
                     return Ok(());
@@ -240,6 +270,9 @@ pub fn build_body(req: &GenerationRequest) -> Value {
         input.extend(turn_items(&turn));
     }
     let mut body = json!({ "model": req.model, "input": input, "stream": true, "store": false });
+    if req.progress {
+        body["reasoning"] = json!({ "summary": "auto" });
+    }
     if let Some(system) = &req.system {
         body["instructions"] = json!(system);
     }
@@ -268,6 +301,22 @@ pub fn build_body(req: &GenerationRequest) -> Value {
         }
     }
     body
+}
+
+/// The status line for a hosted search call, with the query when the item has one.
+fn search_status(item: &Value) -> String {
+    let query = item
+        .pointer("/action/queries/0")
+        .or_else(|| item.pointer("/action/query"))
+        .and_then(Value::as_str)
+        .filter(|q| !q.is_empty());
+    match query {
+        Some(q) => format!(
+            "Searching the web for \"{}\"",
+            q.chars().take(80).collect::<String>()
+        ),
+        None => "Searching the web".to_string(),
+    }
 }
 
 /// The pages a finished response cites: `url_citation` annotations on its message text.
@@ -417,6 +466,9 @@ pub fn parse_event(v: &Value, state: &mut StreamState) -> Result<Vec<GenerationE
         }
         "response.output_item.added" => {
             let item = v.get("item").unwrap_or(&Value::Null);
+            if item.get("type").and_then(Value::as_str) == Some("web_search_call") {
+                out.push(GenerationEvent::Progress(search_status(item)));
+            }
             if item.get("type").and_then(Value::as_str) == Some("function_call") {
                 let text = |k: &str| {
                     item.get(k)
@@ -448,6 +500,22 @@ pub fn parse_event(v: &Value, state: &mut StreamState) -> Result<Vec<GenerationE
         // Not every stream is documented to send the events above, so a finished item is a backup.
         "response.output_item.done" => {
             let item = v.get("item").unwrap_or(&Value::Null);
+            match item.get("type").and_then(Value::as_str) {
+                Some("web_search_call") => out.push(GenerationEvent::Progress(search_status(item))),
+                Some("reasoning") => {
+                    let title = item
+                        .get("summary")
+                        .and_then(Value::as_array)
+                        .and_then(|s| s.first())
+                        .and_then(|s| s.get("text"))
+                        .and_then(Value::as_str)
+                        .and_then(thought_title);
+                    if let Some(title) = title {
+                        out.push(GenerationEvent::Progress(format!("Thinking: {title}")));
+                    }
+                }
+                _ => {}
+            }
             if item.get("type").and_then(Value::as_str) == Some("function_call") {
                 out.extend(
                     state
@@ -780,6 +848,40 @@ mod tests {
                 .contains("boom")
         );
         assert!(parse_event(&json!({ "type": "error", "message": "bad" }), &mut state).is_err());
+    }
+
+    #[test]
+    fn progress_asks_for_reasoning_summaries_and_shows_search_and_thinking() {
+        let mut req = request(vec![]);
+        assert!(build_body(&req).get("reasoning").is_none());
+        req.progress = true;
+        assert_eq!(build_body(&req)["reasoning"]["summary"], "auto");
+
+        let mut st = StreamState::default();
+        let added = json!({ "type": "response.output_item.added", "output_index": 1,
+            "item": { "type": "web_search_call", "id": "ws_1", "status": "in_progress" } });
+        assert_eq!(
+            parse_event(&added, &mut st).unwrap(),
+            vec![GenerationEvent::Progress("Searching the web".into())]
+        );
+        let done = json!({ "type": "response.output_item.done", "output_index": 1,
+            "item": { "type": "web_search_call", "id": "ws_1", "status": "completed",
+                      "action": { "type": "search", "queries": ["mxn nok rate"] } } });
+        assert_eq!(
+            parse_event(&done, &mut st).unwrap(),
+            vec![GenerationEvent::Progress(
+                "Searching the web for \"mxn nok rate\"".into()
+            )]
+        );
+        let reasoning = json!({ "type": "response.output_item.done", "output_index": 0,
+            "item": { "type": "reasoning", "id": "rs_1",
+                      "summary": [{ "type": "summary_text", "text": "**Planning the search**\n\nbody" }] } });
+        assert_eq!(
+            parse_event(&reasoning, &mut st).unwrap(),
+            vec![GenerationEvent::Progress(
+                "Thinking: Planning the search".into()
+            )]
+        );
     }
 
     #[test]

@@ -543,7 +543,7 @@ async fn stream_round(
                 Some(Ok(GenerationEvent::Progress(title))) => {
                     let _ = live.on_event.send(ChatEvent::Tool {
                         name: "thinking".into(),
-                        summary: format!("Thinking: {title}"),
+                        summary: title,
                     });
                 }
                 Some(Err(e)) => break Outcome::Failed(e.to_string()),

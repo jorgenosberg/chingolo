@@ -93,6 +93,22 @@ pub struct GenerationRequest {
     pub progress: bool,
 }
 
+/// The title of a thought or reasoning summary: Gemini opens each with a bold heading, else its first line.
+pub fn thought_title(text: &str) -> Option<String> {
+    let text = text.trim();
+    let title = match text.strip_prefix("**").and_then(|t| t.split_once("**")) {
+        Some((title, _)) => title,
+        None => text.lines().next()?,
+    };
+    let title: String = title
+        .trim()
+        .trim_matches(['*', '#', ' '])
+        .chars()
+        .take(80)
+        .collect();
+    (!title.is_empty()).then_some(title)
+}
+
 /// What a provider's web search found, taken from the finished response.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WebResults {
@@ -122,7 +138,8 @@ pub enum GenerationEvent {
     },
     /// The provider's record of the finished model turn, sent once before `Finished`.
     Replay(Value),
-    /// A short line on what the model is working on, from its thought summary. Shown as a status.
+    /// A short status line on what the model is doing, such as "Thinking: Comparing sources" or
+    /// "Searching the web for ...".
     Progress(String),
     /// Pages found by web search. May arrive more than once, the latest wins for suggestions.
     Web(WebResults),

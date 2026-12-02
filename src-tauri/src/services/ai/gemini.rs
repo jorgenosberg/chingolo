@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use super::sse::SseParser;
 use super::{
     Capabilities, EventStream, FinishReason, GenerationEvent, GenerationRequest, Part, Provider,
-    Turn, TurnRole, WebResults, merge_turns,
+    Turn, TurnRole, WebResults, merge_turns, thought_title,
 };
 use crate::domain::{ModelInfo, WebSource};
 use crate::error::{AppError, Result};
@@ -210,22 +210,6 @@ async fn stream_inner(
     }
 }
 
-/// The title of a thought summary: Gemini opens each with a bold heading, else its first line.
-fn thought_title(text: &str) -> Option<String> {
-    let text = text.trim();
-    let title = match text.strip_prefix("**").and_then(|t| t.split_once("**")) {
-        Some((title, _)) => title,
-        None => text.lines().next()?,
-    };
-    let title: String = title
-        .trim()
-        .trim_matches(['*', '#', ' '])
-        .chars()
-        .take(80)
-        .collect();
-    (!title.is_empty()).then_some(title)
-}
-
 /// One line on what a streamed chunk holds, to see when search progress and results arrive. It
 /// logs kinds and sizes only, never the reply's text.
 fn describe_chunk(v: &Value) -> String {
@@ -415,7 +399,7 @@ pub fn parse_chunk(v: &Value, state: &mut ChunkState) -> Result<Vec<GenerationEv
                         .and_then(Value::as_str)
                         .and_then(thought_title)
                     {
-                        out.push(GenerationEvent::Progress(title));
+                        out.push(GenerationEvent::Progress(format!("Thinking: {title}")));
                     }
                     continue;
                 }
@@ -736,7 +720,9 @@ mod tests {
         let events = parse_chunk(&chunk, &mut state).unwrap();
         assert_eq!(
             events,
-            vec![GenerationEvent::Progress("Searching for rates".into())]
+            vec![GenerationEvent::Progress(
+                "Thinking: Searching for rates".into()
+            )]
         );
         assert!(
             state.parts.is_empty(),
