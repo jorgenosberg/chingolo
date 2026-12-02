@@ -115,6 +115,8 @@ pub struct WebResults {
     pub sources: Vec<crate::domain::WebSource>,
     /// Google's search suggestions as an HTML snippet (Gemini only). Shown, never stored.
     pub suggestions: Option<String>,
+    /// How many searches the provider ran, for the usage counts. Providers bill by search.
+    pub searches: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,6 +143,8 @@ pub enum GenerationEvent {
     /// A short status line on what the model is doing, such as "Thinking: Comparing sources" or
     /// "Searching the web for ...".
     Progress(String),
+    /// The provider refused the progress summaries and the request went out again without them.
+    ProgressRejected,
     /// Pages found by web search. May arrive more than once, the latest wins for suggestions.
     Web(WebResults),
     Usage {

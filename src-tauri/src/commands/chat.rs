@@ -149,9 +149,21 @@ pub async fn set_conversation_scope(
     id: String,
     scope: Option<Scope>,
 ) -> CmdResult<Conversation> {
+    let bucket = match &scope {
+        None => "default",
+        Some(Scope::Project) => "project",
+        Some(Scope::Library) => "library",
+        Some(Scope::Documents { .. }) => "documents",
+        Some(Scope::General { web: false }) => "general",
+        Some(Scope::General { web: true }) => "general_web",
+    };
     Ok(state
         .db
-        .call(move |c| repo::change_scope(c, &id, scope))
+        .call(move |c| {
+            let conv = repo::change_scope(c, &id, scope)?;
+            usage_counts::count_conn(c, Event::ScopeChosen, "", "", bucket);
+            Ok(conv)
+        })
         .await?)
 }
 

@@ -465,6 +465,7 @@ struct Round {
     usage: Option<(u32, u32, u32)>,
     finish: Option<FinishReason>,
     web: Option<WebResults>,
+    progress_rejected: bool,
 }
 
 /// Adds what a search found to what the reply has so far: pages are kept once, the latest search
@@ -479,6 +480,7 @@ fn merge_web(into: &mut Option<WebResults>, new: WebResults) {
     if new.suggestions.is_some() {
         cur.suggestions = new.suggestions;
     }
+    cur.searches = cur.searches.max(new.searches);
 }
 
 /// The reply as the user sees it. Saved to the database about twice a second while it streams.
@@ -540,6 +542,7 @@ async fn stream_round(
                 Some(Ok(GenerationEvent::ToolCall { id, name, args })) => round.calls.push((id, name, args)),
                 Some(Ok(GenerationEvent::Replay(data))) => round.replay = Some(data),
                 Some(Ok(GenerationEvent::Web(w))) => merge_web(&mut round.web, w),
+                Some(Ok(GenerationEvent::ProgressRejected)) => round.progress_rejected = true,
                 Some(Ok(GenerationEvent::Progress(title))) => {
                     let _ = live.on_event.send(ChatEvent::Tool {
                         name: "thinking".into(),
@@ -620,6 +623,7 @@ async fn run_generation(
         (None::<u32>, None::<u32>, None::<u32>);
     let mut finish_reason: Option<FinishReason> = None;
     let (mut round_no, mut tool_rounds) = (0usize, 0usize);
+    let general_reply = assistant.general;
     let (assistant_conversation, has_tools) =
         (assistant.conversation_id.clone(), tool_ctx.is_some());
 
@@ -640,6 +644,9 @@ async fn run_generation(
         let round_started = Instant::now();
         let (round, end) =
             stream_round(&provider, api_key.clone(), this_request, &token, &mut live).await;
+        if round.progress_rejected {
+            usage_counts::count(&db, Event::ProgressRejected, provider_id, &model_id, "").await;
+        }
         if let Some(found) = &round.web {
             if let Some(html) = &found.suggestions {
                 let _ = on_event.send(ChatEvent::WebSuggestions { html: html.clone() });
@@ -884,6 +891,25 @@ async fn run_generation(
     if let Some(bucket) = error_bucket {
         usage_counts::count(&db, Event::ProviderError, provider_id, &model_id, bucket).await;
     }
+    // Searches are billed even when the reply is cancelled, so they count whatever the status.
+    let searches = web.as_ref().map_or(0, |w| w.searches);
+    usage_counts::count_n(
+        &db,
+        Event::WebSearches,
+        provider_id,
+        &model_id,
+        "",
+        searches,
+    )
+    .await;
+    if general_reply && status == MessageStatus::Complete {
+        let bucket = match (request.web_search, searches > 0 || web.is_some()) {
+            (false, _) => "plain",
+            (true, true) => "web_searched",
+            (true, false) => "web_unused",
+        };
+        usage_counts::count(&db, Event::GeneralReply, provider_id, &model_id, bucket).await;
+    }
     if status == MessageStatus::Complete {
         let conversation_id = assistant_conversation;
         let counting = db
@@ -1031,6 +1057,7 @@ pub async fn handoff_summary(state: &AppState, conversation_id: String) -> Resul
                 | GenerationEvent::ToolCall { .. }
                 | GenerationEvent::Web(_)
                 | GenerationEvent::Progress(_)
+                | GenerationEvent::ProgressRejected
                 | GenerationEvent::Replay(_) => {}
             }
         }
@@ -1268,7 +1295,7 @@ mod tests {
         tools: bool,
         token: CancellationToken,
     ) -> Message {
-        play_with(s, rounds, tools, false, token).await
+        play_with(s, rounds, tools, false, false, token).await
     }
 
     /// `declared` sends the tool specs without a library, as general chat does after tool use.
@@ -1277,6 +1304,7 @@ mod tests {
         rounds: Vec<Scripted>,
         tools: bool,
         declared: bool,
+        web: bool,
         token: CancellationToken,
     ) -> Message {
         let provider = Arc::new(Fake {
@@ -1301,7 +1329,7 @@ mod tests {
                 turns,
                 tools: if declared { tools::specs() } else { Vec::new() },
                 no_tool_calls: false,
-                web_search: false,
+                web_search: web,
                 progress: false,
             },
             tools.then(|| s.ctx.clone()),
@@ -1398,7 +1426,7 @@ mod tests {
             usage(400, 8),
             GenerationEvent::Finished(FinishReason::Stop),
         ])];
-        let m = play_with(&s, rounds, false, true, CancellationToken::new()).await;
+        let m = play_with(&s, rounds, false, true, false, CancellationToken::new()).await;
 
         assert_eq!(m.status, MessageStatus::Complete, "{:?}", m.error);
         assert_eq!(
@@ -1421,6 +1449,58 @@ mod tests {
                 .flat_map(|t| &t.parts)
                 .any(|p| matches!(p, Part::Text { text } if text == OUT_OF_SEARCHES)),
             "the out-of-searches note belongs to grounded replies only"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_general_web_reply_counts_the_reply_and_its_searches_without_any_text() {
+        let s = setup().await;
+        s.db.call(|c| {
+            Ok(crate::persistence::settings::set_bool(
+                c,
+                crate::services::reporting::USAGE_KEY,
+                true,
+            )?)
+        })
+        .await
+        .unwrap();
+        let general = crate::domain::Message {
+            general: true,
+            ..s.assistant.clone()
+        };
+        let s = Setup {
+            assistant: general,
+            ..s
+        };
+        let rounds = vec![Scripted::Events(vec![
+            GenerationEvent::Text("Oslo is the capital.".into()),
+            GenerationEvent::Web(WebResults {
+                sources: vec![],
+                suggestions: None,
+                searches: 4,
+            }),
+            usage(10, 4),
+            GenerationEvent::Finished(FinishReason::Stop),
+        ])];
+        play_with(&s, rounds, false, false, true, CancellationToken::new()).await;
+        let rows: Vec<(String, String, i64)> =
+            s.db.call(|c| {
+                let mut st = c.prepare(
+                    "SELECT event, bucket, count FROM usage_counts WHERE event IN ('general_reply','web_searches') ORDER BY event",
+                )?;
+                let rows = st
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect::<rusqlite::Result<_>>()?;
+                Ok(rows)
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("general_reply".to_string(), "web_searched".to_string(), 1),
+                ("web_searches".to_string(), String::new(), 4)
+            ]
         );
     }
 
@@ -1461,11 +1541,12 @@ mod tests {
                     url: "https://a.example/x".into(),
                 }],
                 suggestions: Some("<div>suggestions</div>".into()),
+                searches: 3,
             }),
             usage(10, 4),
             GenerationEvent::Finished(FinishReason::Stop),
         ])];
-        let m = play_with(&s, rounds, false, false, CancellationToken::new()).await;
+        let m = play_with(&s, rounds, false, false, true, CancellationToken::new()).await;
         assert_eq!(m.status, MessageStatus::Complete, "{:?}", m.error);
         assert_eq!(m.web_sources.len(), 1);
         assert_eq!(m.web_sources[0].url, "https://a.example/x");

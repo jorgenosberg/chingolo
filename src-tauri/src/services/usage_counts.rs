@@ -42,6 +42,16 @@ pub enum Event {
     /// Bucket: after_warning or no_warning.
     HandoffUsed,
     ForkUsed,
+    /// A finished general-chat reply. Bucket: plain (no web search on), web_searched or web_unused
+    /// (search was on and the model searched or didn't).
+    GeneralReply,
+    /// Searches the provider ran for general-chat replies. Each is billed by the provider.
+    WebSearches,
+    /// The provider refused thought or reasoning summaries, so the request was repeated without.
+    ProgressRejected,
+    /// The user chose what a conversation reads. Bucket: default, project, library, documents,
+    /// general or general_web.
+    ScopeChosen,
 }
 
 impl Event {
@@ -63,6 +73,10 @@ impl Event {
             Event::GeminiCacheOver4k => "gemini_cache_over_4k",
             Event::HandoffUsed => "handoff_used",
             Event::ForkUsed => "fork_used",
+            Event::GeneralReply => "general_reply",
+            Event::WebSearches => "web_searches",
+            Event::ProgressRejected => "progress_rejected",
+            Event::ScopeChosen => "scope_chosen",
         }
     }
 }
@@ -127,14 +141,26 @@ pub fn enabled(c: &Connection) -> bool {
 /// Adds one to today's row. Does nothing while usage statistics are off. Errors are logged, a
 /// missed count never fails what the user was doing.
 pub fn count_conn(c: &Connection, event: Event, provider: &str, model: &str, bucket: &str) {
-    if !enabled(c) {
+    count_conn_n(c, event, provider, model, bucket, 1);
+}
+
+/// Adds `n` to today's row, for things counted in units such as searches.
+pub fn count_conn_n(
+    c: &Connection,
+    event: Event,
+    provider: &str,
+    model: &str,
+    bucket: &str,
+    n: u32,
+) {
+    if n == 0 || !enabled(c) {
         return;
     }
     let done = c.execute(
         "INSERT INTO usage_counts (day, event, provider, model, bucket, count)
-         VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, 1)
-         ON CONFLICT(day, event, provider, model, bucket) DO UPDATE SET count = count + 1",
-        params![event.name(), provider, model, bucket],
+         VALUES (date('now', 'localtime'), ?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(day, event, provider, model, bucket) DO UPDATE SET count = count + ?5",
+        params![event.name(), provider, model, bucket, n],
     );
     if let Err(e) = done {
         log::warn!("couldn't count {}: {e}", event.name());
@@ -142,10 +168,14 @@ pub fn count_conn(c: &Connection, event: Event, provider: &str, model: &str, buc
 }
 
 pub async fn count(db: &Db, event: Event, provider: &str, model: &str, bucket: &str) {
+    count_n(db, event, provider, model, bucket, 1).await;
+}
+
+pub async fn count_n(db: &Db, event: Event, provider: &str, model: &str, bucket: &str, n: u32) {
     let (p, m, b) = (provider.to_string(), model.to_string(), bucket.to_string());
     let _ = db
         .call(move |c| {
-            count_conn(c, event, &p, &m, &b);
+            count_conn_n(c, event, &p, &m, &b, n);
             Ok(())
         })
         .await;
@@ -309,6 +339,20 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM usage_counts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(rows, 2);
+    }
+
+    #[test]
+    fn units_add_to_the_day_and_zero_adds_nothing() {
+        let c = test_conn();
+        on(&c);
+        count_conn_n(&c, Event::WebSearches, "gemini", "m", "", 5);
+        count_conn_n(&c, Event::WebSearches, "gemini", "m", "", 2);
+        count_conn_n(&c, Event::WebSearches, "gemini", "m", "", 0);
+        assert_eq!(total(&c), 7);
+        let rows: i64 = c
+            .query_row("SELECT COUNT(*) FROM usage_counts", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
     }
 
     #[test]

@@ -201,6 +201,7 @@ async fn stream_inner(
         {
             log::warn!("openai rejected reasoning summaries, retrying without: {text}");
             sent.progress = false;
+            let _ = tx.send(Ok(GenerationEvent::ProgressRejected)).await;
             continue;
         }
         // Nothing has streamed yet, so a retry can't repeat anything the user saw.
@@ -359,9 +360,15 @@ fn web_results(resp: &Value) -> Option<WebResults> {
             }
         }
     }
-    (!sources.is_empty()).then_some(WebResults {
+    let searches = resp.get("output").and_then(Value::as_array).map_or(0, |o| {
+        o.iter()
+            .filter(|i| i.get("type").and_then(Value::as_str) == Some("web_search_call"))
+            .count() as u32
+    });
+    (!sources.is_empty() || searches > 0).then_some(WebResults {
         sources,
         suggestions: None,
+        searches,
     })
 }
 

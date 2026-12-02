@@ -165,6 +165,7 @@ async fn stream_inner(
             if text.to_lowercase().contains("thinking") || text.to_lowercase().contains("thought") {
                 log::warn!("gemini rejected thought summaries, retrying without: {text}");
                 sent.progress = false;
+                let _ = tx.send(Ok(GenerationEvent::ProgressRejected)).await;
                 continue;
             }
             return Err(AppError::Provider(describe_error(400, &text)));
@@ -333,9 +334,15 @@ fn web_results(cand: &Value) -> Option<WebResults> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
-    (!sources.is_empty() || suggestions.is_some()).then_some(WebResults {
+    // Google bills per query it ran, which can be more than these (they list those behind cited pages).
+    let searches = g
+        .get("webSearchQueries")
+        .and_then(Value::as_array)
+        .map_or(0, |q| q.len() as u32);
+    (!sources.is_empty() || suggestions.is_some() || searches > 0).then_some(WebResults {
         sources,
         suggestions,
+        searches,
     })
 }
 
