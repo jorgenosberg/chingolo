@@ -527,6 +527,7 @@ pub fn describe_error(status: u16, body: &str) -> String {
         (400 | 401 | 403, Some(m)) if m.to_lowercase().contains("api key") => {
             format!("Gemini rejected the API key: {m}")
         }
+        (402, _) => "The Gemini account is out of credit. Add credit in Google AI Studio (Billing), then try again.".to_string(),
         (429, m) => format!(
             "Gemini rate limit or quota reached.{}",
             m.map(|m| format!(" {m}")).unwrap_or_default()
@@ -893,6 +894,9 @@ mod tests {
         let body = r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"#;
         assert!(describe_error(400, body).starts_with("Gemini rejected the API key"));
         assert!(describe_error(429, "").contains("rate limit"));
+        let depleted =
+            r#"{"error":{"code":402,"message":"Your prepayment credits are depleted."}}"#;
+        assert!(describe_error(402, depleted).contains("out of credit"));
         assert_eq!(describe_error(500, "not json"), "Gemini error 500.");
     }
 

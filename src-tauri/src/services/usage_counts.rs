@@ -405,6 +405,12 @@ mod tests {
             "too_long"
         );
         assert_eq!(classify_error("OpenAI rate limit reached."), "rate_limit");
+        assert_eq!(
+            classify_error(
+                "The Gemini account is out of credit. Add credit in Google AI Studio (Billing), then try again."
+            ),
+            "rate_limit"
+        );
         assert_eq!(classify_error("OpenAI rejected the API key."), "auth");
         assert_eq!(
             classify_error("Couldn't reach Gemini. Check your internet connection."),

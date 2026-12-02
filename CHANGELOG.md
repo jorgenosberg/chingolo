@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Chat replies use less of your Gemini or OpenAI credit.
+
+- When you come back to a chat after a pause of more than five minutes, earlier replies are sent as their text and the passages they cited, not every search result again. While you keep chatting nothing changes, so the provider's cache keeps working. The model can read any other passage again when it needs to.
+- The model plans three rounds of searches and answers in the fourth request, so the extra request that cost a full price on long replies is rare. It also stops asking for passages it already has in the same reply.
+- When Gemini says the account is out of credit, the app says so and where to add it.
+
 ## 0.6.1
 
 Formulas, scientific notation and code read better, in replies and in your sources.

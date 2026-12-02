@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
 
 use super::sources;
@@ -549,7 +547,10 @@ pub fn set_citations(conn: &Connection, id: &str, citations_json: &str) -> Resul
 }
 
 /// Stored turns (raw JSON) of the conversation's messages that have them, by message id.
-pub fn turns_by_message(conn: &Connection, conversation_id: &str) -> Result<HashMap<Id, String>> {
+pub fn turns_by_message(
+    conn: &Connection,
+    conversation_id: &str,
+) -> Result<std::collections::HashMap<Id, String>> {
     let mut stmt = conn.prepare(
         "SELECT id, turns FROM messages WHERE conversation_id = ?1 AND turns IS NOT NULL",
     )?;

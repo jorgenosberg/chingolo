@@ -2,6 +2,9 @@
 //! handle (`S12`) saved with the conversation before the model sees it. The model never sees a
 //! passage id, so it can only cite handles the app handed out.
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -35,6 +38,8 @@ pub struct ToolCtx {
     pub filter: DocFilter,
     /// Set when the user turned on reranking in Settings.
     pub rerank: Option<RerankCtx>,
+    /// Handles whose text the model already has in this reply. One reply gets one context.
+    pub shown: Arc<Mutex<HashSet<String>>>,
 }
 
 /// Which documents a conversation can draw on, or `None` when there are none to read.
@@ -69,7 +74,7 @@ pub fn specs() -> Vec<ToolSpec> {
             name: "search_library".into(),
             description: "Search the user's papers. Use it before answering anything about their documents \
                 or the research in them. Returns the best passages, each with a handle like S3. Search again \
-                with different words if the first results don't answer the question."
+                with different words only if the results don't answer the question."
                 .into(),
             parameters: json!({
                 "type": "object",
@@ -152,10 +157,37 @@ pub async fn run(ctx: &ToolCtx, name: &str, args: &Value) -> Value {
             "There is no tool called {other}."
         ))),
     };
-    result.unwrap_or_else(|e| {
-        log::warn!("tool {name} failed: {e}");
-        json!({ "error": e.to_string() })
-    })
+    result
+        .map(|mut out| {
+            drop_repeats(&mut out, &ctx.shown);
+            out
+        })
+        .unwrap_or_else(|e| {
+            log::warn!("tool {name} failed: {e}");
+            json!({ "error": e.to_string() })
+        })
+}
+
+/// A passage the model already has earlier in this reply goes back as its handle only. Handles are
+/// stable within a conversation, so the model can cite it as before.
+fn drop_repeats(out: &mut Value, shown: &Mutex<HashSet<String>>) {
+    let Some(results) = out.get_mut("results").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut shown = shown.lock().unwrap_or_else(PoisonError::into_inner);
+    for r in results {
+        let Some(handle) = r["handle"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        if shown.insert(handle.clone()) {
+            continue;
+        }
+        *r = json!({
+            "handle": handle,
+            "source": r["source"].clone(),
+            "note": "Already shown earlier in this reply. Use that text."
+        });
+    }
 }
 
 async fn search(ctx: &ToolCtx, args: &Value) -> Result<Value> {
@@ -600,6 +632,38 @@ mod tests {
             (Some("Boyd et al. 2004"), Some("Nature"))
         );
         assert_eq!(first["authors"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_passage_already_shown_in_this_reply_goes_back_without_its_text() {
+        let shown = Mutex::new(HashSet::new());
+        let mut first = json!({ "results": [
+            { "handle": "S1", "source": "A", "text": "one" },
+            { "handle": "S2", "source": "B", "text": "two" },
+        ] });
+        drop_repeats(&mut first, &shown);
+        assert_eq!(
+            first["results"][1]["text"], "two",
+            "the first time it is whole"
+        );
+
+        let mut again = json!({ "results": [
+            { "handle": "S2", "source": "B", "text": "two" },
+            { "handle": "S3", "source": "C", "text": "three" },
+        ] });
+        drop_repeats(&mut again, &shown);
+        assert_eq!(again["results"][0]["handle"], "S2", "it keeps its handle");
+        assert_eq!(again["results"][0]["source"], "B");
+        assert!(again["results"][0].get("text").is_none());
+        assert_eq!(again["results"][1]["text"], "three");
+
+        let mut other = json!({ "error": "no" });
+        drop_repeats(&mut other, &shown);
+        assert_eq!(
+            other,
+            json!({ "error": "no" }),
+            "other results are left alone"
+        );
     }
 
     #[test]
