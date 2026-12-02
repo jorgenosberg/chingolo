@@ -142,10 +142,15 @@ pub fn segment(blocks: &[Block]) -> Vec<NewPassage> {
     let mut cur: Option<Open> = None;
 
     for b in blocks {
-        let text = b.text.trim();
-        if text.is_empty() {
+        if b.text.trim().is_empty() {
             continue;
         }
+        // Lines of a code block keep their indentation.
+        let text = if b.join == Join::Newline {
+            b.text.trim_end()
+        } else {
+            b.text.trim()
+        };
         if b.join == Join::Break {
             out.extend(cur.take().and_then(Open::finish));
         }

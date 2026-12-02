@@ -18,6 +18,7 @@ pub mod meta;
 pub mod ocr;
 pub mod pdf;
 pub mod queue;
+pub mod script;
 pub mod segment;
 pub mod tables;
 pub mod vision;

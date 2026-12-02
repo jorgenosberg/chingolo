@@ -474,3 +474,32 @@ fn unsure_tables() {
         }
     }
 }
+
+/// Prints the passages holding CHINGOLO_NEEDLE before and after the layout order is applied.
+/// CHINGOLO_LAYOUT_FILES=<file in CHINGOLO_TEST_PAPERS> CHINGOLO_NEEDLE="softmax(" CHINGOLO_LAYOUT_DIR=<model>
+#[test]
+#[ignore]
+fn layout_needle() {
+    use super::layout::{Layout, apply};
+    use super::segment::segment;
+    let dir = std::env::var("CHINGOLO_TEST_PAPERS").expect("set CHINGOLO_TEST_PAPERS");
+    let model = std::env::var("CHINGOLO_LAYOUT_DIR").expect("set CHINGOLO_LAYOUT_DIR");
+    let file = std::env::var("CHINGOLO_LAYOUT_FILES").expect("set CHINGOLO_LAYOUT_FILES");
+    let needle = std::env::var("CHINGOLO_NEEDLE").expect("set CHINGOLO_NEEDLE");
+    let reader = PdfReader::new().expect("libpdfium");
+    let layout = Layout::load(Path::new(&model)).unwrap();
+    let path = Path::new(&dir).join(file);
+    let ex = reader.extract(&path, &|| false, &mut |_, _| {}).unwrap();
+    let pages: Vec<u32> = ex.pages.iter().map(|p| p.page_no).collect();
+    let found = reader
+        .detect_layout(&path, &pages, &layout, &|| false, &mut |_, _| {})
+        .unwrap();
+    let show = |label: &str, blocks: &[super::segment::Block]| {
+        for p in segment(blocks).iter().filter(|p| p.text.contains(&needle)) {
+            println!("{label} p{}: {}\n", p.page_start, p.text);
+        }
+    };
+    show("BEFORE", &ex.blocks);
+    let (blocks, _) = apply(ex.blocks.clone(), &found);
+    show("AFTER", &blocks);
+}

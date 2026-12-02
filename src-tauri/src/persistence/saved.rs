@@ -3,6 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::domain::library::plain_math_char;
 use crate::domain::{
     Id, SavedFilter, SavedItem, SavedKind, SavedNote, SavedSource, SavedTag, SavedTagInfo, new_id,
     now_ms,
@@ -438,11 +439,14 @@ fn squash(s: &str) -> String {
     for c in s.chars() {
         match c {
             '\u{ad}' => {}
-            '-' | '\u{2010}'..='\u{2013}' => after_hyphen = true,
+            '-' | '\u{2010}'..='\u{2013}' | '\u{2212}' | '\u{207b}' | '\u{208b}' => {
+                after_hyphen = true
+            }
             c if c.is_whitespace() && after_hyphen => {}
             c => {
                 after_hyphen = false;
-                plain.push(c);
+                // The reader's text layer has "10 7" digits where the passage has "10⁷".
+                plain.push(plain_math_char(c));
             }
         }
     }
@@ -1331,5 +1335,11 @@ mod tests {
     #[test]
     fn squash_ignores_case_and_line_breaks() {
         assert_eq!(squash("Growth\n  rose  Fast"), "growth rose fast");
+    }
+
+    #[test]
+    fn squash_reads_scripts_as_the_reader_text_layer_does() {
+        assert_eq!(squash("1.1 × 10⁷ gC km⁻²"), squash("1.1 × 107 gC km−2"));
+        assert_eq!(squash("NO₃⁻ and Ca²⁺"), squash("NO3− and Ca2+"));
     }
 }

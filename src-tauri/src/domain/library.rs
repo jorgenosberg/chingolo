@@ -277,6 +277,8 @@ pub enum MatchKind {
 
 /// Lowercase and fold the Norwegian letters the full-text tokenizer leaves alone.
 /// `unicode61 remove_diacritics` already maps å to a, so folding å here keeps both consistent.
+/// Super and subscripts become plain characters, the minus sign a hyphen and the micro sign the
+/// Greek mu, so "H2O" finds "H₂O" and "10-5" finds "10⁻⁵".
 /// Used on indexed text and on queries.
 pub fn fold(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -285,10 +287,19 @@ pub fn fold(s: &str) -> String {
             'æ' => out.push_str("ae"),
             'ø' => out.push('o'),
             'å' => out.push('a'),
-            c => out.push(c),
+            c => out.push(plain_math_char(c)),
         }
     }
     out
+}
+
+/// Super and subscripts, the minus sign and the micro sign as the plain characters people type.
+pub fn plain_math_char(c: char) -> char {
+    match c {
+        '\u{2212}' => '-',
+        '\u{b5}' => '\u{3bc}',
+        c => crate::services::ingestion::script::unscript(c).unwrap_or(c),
+    }
 }
 
 #[cfg(test)]
@@ -338,6 +349,13 @@ mod tests {
             fold("Økosystemet ved Ærø og Åre"),
             "okosystemet ved aero og are"
         );
+    }
+
+    #[test]
+    fn folds_scripts_minus_and_micro_so_plain_queries_match() {
+        assert_eq!(fold("H₂O and Ca²⁺"), fold("H2O and Ca2+"));
+        assert_eq!(fold("10⁻⁵ km⁻²"), "10-5 km-2");
+        assert_eq!(fold("5 \u{b5}m −3"), fold("5 \u{3bc}m -3"));
     }
 
     #[test]

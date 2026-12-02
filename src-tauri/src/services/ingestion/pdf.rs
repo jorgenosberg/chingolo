@@ -11,6 +11,7 @@ use super::Extraction;
 use super::detect::{Info, detect};
 use super::layout::{Layout, PageRegions, Region};
 use super::ocr::{self, Ocr, OcrSlot};
+use super::script::{Script, looks_like_r, symbol_font_char, to_script};
 use super::segment::{Block, Join};
 use super::tables::{self, Filled, Glyph, Tables};
 use super::vision;
@@ -344,13 +345,7 @@ impl PdfReader {
                 quality,
                 ocr: ocr_read,
             });
-            blocks.extend(lines.into_iter().map(|l| Block {
-                page: page_no,
-                text: l.text,
-                rect: Some(l.rect),
-                font_size: l.font,
-                join: if l.tight { Join::Tight } else { Join::Space },
-            }));
+            blocks.extend(page_blocks(page_no, lines));
             progress(page_no, total);
         }
 
@@ -624,8 +619,62 @@ fn ocr_page(page: &PdfPage, engine: &Ocr) -> Result<Vec<RawLine>> {
             rect: ocr::to_user_space(l.rect, scale, crop, rotation),
             text: l.text,
             tight: false,
+            mono: false,
         })
         .collect())
+}
+
+/// Lines of a page as blocks. Two or more fixed-pitch lines in a row are program code: they
+/// keep their line breaks and indentation and are fenced, so they read as code later.
+fn page_blocks(page: u32, lines: Vec<RawLine>) -> Vec<Block> {
+    let block = |l: &RawLine, text: String, join: Join| Block {
+        page,
+        text,
+        rect: Some(l.rect),
+        font_size: l.font,
+        join,
+    };
+    let mut out = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    let mut after_code = false;
+    while i < lines.len() {
+        let end = i + lines[i..].iter().take_while(|l| l.mono).count();
+        if end - i < 2 {
+            let l = &lines[i];
+            // The closing fence must stay alone on its line.
+            let join = match (after_code, l.tight) {
+                (true, _) => Join::Newline,
+                (false, true) => Join::Tight,
+                (false, false) => Join::Space,
+            };
+            out.push(block(l, l.text.clone(), join));
+            after_code = false;
+            i += 1;
+            continue;
+        }
+        after_code = true;
+        let run = &lines[i..end];
+        let left = run.iter().map(|l| l.rect[0]).fold(f32::MAX, f32::min);
+        let lang = if looks_like_r(run.iter().map(|l| l.text.as_str())) {
+            "r"
+        } else {
+            ""
+        };
+        for (n, l) in run.iter().enumerate() {
+            let width = (l.font * 0.6).max(1.0);
+            let indent = ((l.rect[0] - left) / width).round().max(0.0) as usize;
+            let mut text = format!("{}{}", " ".repeat(indent), l.text);
+            if n == 0 {
+                text = format!("```{lang}\n{text}");
+            }
+            if n + 1 == run.len() {
+                text.push_str("\n```");
+            }
+            out.push(block(l, text, Join::Newline));
+        }
+        i = end;
+    }
+    out
 }
 
 struct RawLine {
@@ -634,6 +683,8 @@ struct RawLine {
     font: f32,
     /// Starts a word the layout broke at a line end.
     tight: bool,
+    /// Nearly all of the line is set in a fixed-pitch font: program code.
+    mono: bool,
 }
 
 #[derive(Default)]
@@ -645,18 +696,75 @@ struct LineBuilder {
     cur_tight: bool,
     /// The last line ended because the position jumped, not because pdfium put a newline.
     soft_split: bool,
+    /// Baseline and size of the last full-size character on this line.
+    base: Option<(f32, f32)>,
+    /// Full-size characters seen on this line. A drop cap or a first letter is no baseline.
+    normals: usize,
+    /// A raised or lowered run in progress: its kind and where it starts in `cur`.
+    run: Option<(Script, usize)>,
+    /// Characters on this line, how many were checked for a fixed-pitch font, and how many were.
+    total: usize,
+    sampled: usize,
+    fixed: usize,
 }
 
+/// A character this much smaller than the line, and raised or lowered by this much of the line
+/// size, is a superscript or subscript. Typeset text sits at about 0.7 size and 0.3 to 0.45 up,
+/// or 0.15 to 0.3 down.
+const SCRIPT_SIZE: f32 = 0.8;
+const SCRIPT_UP: f32 = 0.2;
+const SCRIPT_DOWN: f32 = 0.1;
+
 impl LineBuilder {
+    /// Which kind of script a character is, from its size and baseline against the line's.
+    fn script_of(&self, size: f32, origin_y: f32) -> Option<Script> {
+        let (base, full) = self.base?;
+        if self.normals < 2 || full <= 0.0 || size > full * SCRIPT_SIZE {
+            return None;
+        }
+        let rise = (origin_y - base) / full;
+        if rise >= SCRIPT_UP {
+            Some(Script::Super)
+        } else if rise <= -SCRIPT_DOWN {
+            Some(Script::Sub)
+        } else {
+            None
+        }
+    }
+
+    /// Ends the raised or lowered run, writing it as Unicode when every character has a form.
+    fn end_run(&mut self) {
+        if let Some((script, start)) = self.run.take() {
+            let run = &self.cur[start..];
+            // Real scripts are short ("2", "−1", "pos"). A longer raised stretch is a drop cap,
+            // small capitals or a note, and stays as it was.
+            let letters = run.chars().filter(|c| c.is_alphabetic()).count();
+            if run.chars().count() > 6 || letters > 3 {
+                return;
+            }
+            if let Some(mapped) = to_script(run, script) {
+                self.cur.truncate(start);
+                self.cur.push_str(&mapped);
+            }
+        }
+    }
+
     fn flush(&mut self) {
+        self.end_run();
+        self.base = None;
+        self.normals = 0;
         if let (false, Some(rect)) = (self.cur.trim().is_empty(), self.rect) {
             self.out.push(RawLine {
                 text: self.cur.trim_end().to_string(),
                 rect,
                 font: self.font,
                 tight: self.cur_tight,
+                mono: self.total >= 3 && self.sampled > 0 && self.fixed * 5 >= self.sampled * 4,
             });
         }
+        self.total = 0;
+        self.sampled = 0;
+        self.fixed = 0;
         self.cur.clear();
         self.rect = None;
         self.font = 0.0;
@@ -684,6 +792,36 @@ impl LineBuilder {
     }
 }
 
+/// Codes the TeX math-extension font uses for big operators and radicals. Checked against the
+/// font name before they are replaced, since they are ordinary letters everywhere else.
+const CMEX_CODES: &str = "PQRSTXYZ[\\pqrst";
+
+/// The font's own flag is often missing, so common monospace families are also told by name.
+fn is_fixed_pitch(ch: &PdfPageTextChar) -> bool {
+    if ch.font_is_fixed_pitch() {
+        return true;
+    }
+    let name = ch.font_name().to_ascii_lowercase();
+    [
+        "mono",
+        "monaco",
+        "courier",
+        "consolas",
+        "menlo",
+        "typewriter",
+        "cmtt",
+        "inconsolata",
+        "fixed",
+    ]
+    .iter()
+    .any(|m| name.contains(m))
+}
+
+fn vertical_char(ch: &PdfPageTextChar) -> bool {
+    let angle = ch.angle_degrees().unwrap_or(0.0).abs() % 180.0;
+    (angle - 90.0).abs() < 20.0
+}
+
 fn read_page(page: &PdfPage) -> std::result::Result<(Vec<RawLine>, &'static str), PdfiumError> {
     let text = page.text()?;
     let mut b = LineBuilder::default();
@@ -691,14 +829,21 @@ fn read_page(page: &PdfPage) -> std::result::Result<(Vec<RawLine>, &'static str)
     let mut odd = 0usize;
 
     for ch in text.chars().iter() {
-        let Some(c) = ch.unicode_char() else { continue };
+        let Some(mut c) = ch.unicode_char() else {
+            continue;
+        };
         if c == '\r' || c == '\n' {
             b.flush();
             b.soft_split = false;
             continue;
         }
-        if c.is_control() {
-            continue;
+        // Symbol fonts hide their glyphs behind control codes or ordinary letters.
+        if c.is_control() || CMEX_CODES.contains(c) {
+            match symbol_font_char(c, &ch.font_name()) {
+                Some(mapped) => c = mapped,
+                None if c.is_control() => continue,
+                None => {}
+            }
         }
         let bounds = if c.is_whitespace() {
             None
@@ -723,9 +868,38 @@ fn read_page(page: &PdfPage) -> std::result::Result<(Vec<RawLine>, &'static str)
             }
             b.start_line(c);
         }
-        b.cur.push(c);
         if c.is_whitespace() {
+            b.end_run();
+            b.cur.push(c);
             continue;
+        }
+        // Rotated text has no usable baseline in y.
+        let script = match (bounds, ch.origin_y()) {
+            (Some(_), Ok(oy)) if !vertical_char(&ch) => {
+                b.script_of(ch.scaled_font_size().value, oy.value)
+            }
+            _ => None,
+        };
+        match (script, b.run) {
+            (Some(s), Some((kind, _))) if s == kind => {}
+            (Some(s), _) => {
+                b.end_run();
+                b.run = Some((s, b.cur.len()));
+            }
+            (None, _) => {
+                b.end_run();
+                if let Ok(oy) = ch.origin_y() {
+                    b.base = Some((oy.value, ch.scaled_font_size().value));
+                    b.normals += 1;
+                }
+            }
+        }
+        b.cur.push(c);
+        b.total += 1;
+        // Asking pdfium for the font is slow, so look at every eighth character of a line.
+        if b.total % 8 == 1 {
+            b.sampled += 1;
+            b.fixed += usize::from(is_fixed_pitch(&ch));
         }
         letters += 1;
         if c == '\u{FFFD}' || ('\u{E000}'..='\u{F8FF}').contains(&c) {
@@ -787,7 +961,52 @@ mod tests {
             rect: [0.0; 4],
             font: 10.0,
             tight: false,
+            mono: false,
         }]
+    }
+
+    fn line(text: &str, left: f32, mono: bool) -> RawLine {
+        RawLine {
+            text: text.into(),
+            rect: [left, 0.0, left + 50.0, 10.0],
+            font: 10.0,
+            tight: false,
+            mono,
+        }
+    }
+
+    #[test]
+    fn fixed_pitch_lines_become_a_fenced_block_with_their_indent() {
+        let lines = vec![
+            line("Fit the model:", 50.0, false),
+            line("fit <- function(x) {", 60.0, true),
+            line("lm(y ~ x)", 72.0, true),
+            line("}", 60.0, true),
+            line("The result is shown below.", 50.0, false),
+        ];
+        let blocks = page_blocks(1, lines);
+        let joins: Vec<_> = blocks.iter().map(|b| b.join).collect();
+        assert_eq!(
+            joins,
+            [
+                Join::Space,
+                Join::Newline,
+                Join::Newline,
+                Join::Newline,
+                Join::Newline
+            ]
+        );
+        let code: Vec<_> = blocks[1..4].iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(
+            code,
+            ["```r\nfit <- function(x) {", "  lm(y ~ x)", "}\n```"]
+        );
+    }
+
+    #[test]
+    fn one_fixed_pitch_line_stays_ordinary_text() {
+        let blocks = page_blocks(1, vec![line("x <- 1", 50.0, true)]);
+        assert_eq!(blocks[0].text, "x <- 1");
     }
 
     #[test]
@@ -990,6 +1209,43 @@ mod tests {
     }
 
     /// Reads every PDF in $CHINGOLO_TEST_PAPERS and prints what came out.
+    /// Prints the passages of one PDF that hold super or subscripts, sums, roots or fenced code.
+    /// Run: CHINGOLO_TEST_PDF=paper.pdf cargo test formula_passages -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn formula_passages() {
+        let Some(reader) = reader() else { return };
+        let path = std::env::var("CHINGOLO_TEST_PDF").expect("set CHINGOLO_TEST_PDF");
+        let out = reader
+            .extract(Path::new(&path), &|| false, &mut |_, _| {})
+            .unwrap();
+        let mark = Regex::new(r"[⁰-⁹⁺⁻₀-₉₊₋∑∏∫√×]|```").unwrap();
+        let mut shown = 0;
+        for p in crate::services::ingestion::segment::segment(&out.blocks) {
+            if mark.is_match(&p.text) && shown < 12 {
+                shown += 1;
+                let at = mark.find(&p.text).unwrap().start();
+                let from = p.text[..at].char_indices().rev().nth(70).map_or(0, |x| x.0);
+                let to = p.text[at..]
+                    .char_indices()
+                    .nth(130)
+                    .map_or(p.text.len(), |x| at + x.0);
+                println!(
+                    "p{}: ...{}...",
+                    p.page_start,
+                    &p.text[from..to].replace('\n', "⏎")
+                );
+            }
+        }
+        let all = crate::services::ingestion::segment::segment(&out.blocks);
+        println!("{shown} of {} passages shown", all.len());
+        if shown == 0
+            && let Some(p) = all.first()
+        {
+            println!("first passage: {:?}", p.text);
+        }
+    }
+
     /// Run: CHINGOLO_TEST_PAPERS=~/papers cargo test corpus_smoke -- --ignored --nocapture
     #[test]
     #[ignore]

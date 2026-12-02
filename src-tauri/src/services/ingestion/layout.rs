@@ -188,18 +188,31 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 }
 
 /// The region a line belongs to: the smallest one holding most of it. Inline formula boxes sit
-/// inside text and are not regions of their own.
+/// inside text and are not regions of their own. A display formula is, so that its lines stay
+/// where the model reads it (between the paragraphs around it) and do not drift to the page end.
 fn region_of(rect: &[f32; 4], regions: &[Region]) -> Option<usize> {
     let a = area(rect);
     if a <= 0.0 {
         return None;
     }
-    regions
+    let whole = regions
         .iter()
         .enumerate()
-        .filter(|(_, r)| !r.label.contains("formula") && overlap(rect, &r.rect) / a >= MIN_OVERLAP)
+        .filter(|(_, r)| r.label != "inline_formula" && overlap(rect, &r.rect) / a >= MIN_OVERLAP)
         .min_by(|(_, x), (_, y)| area(&x.rect).total_cmp(&area(&y.rect)))
-        .map(|(i, _)| i)
+        .map(|(i, _)| i);
+    // The tail of an equation, ")V (1)", runs from the formula into its number and fills neither
+    // box. It still belongs to the formula that holds most of it.
+    whole.or_else(|| {
+        regions
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.label.contains("formula") && r.label != "inline_formula")
+            .map(|(i, r)| (i, overlap(rect, &r.rect)))
+            .filter(|(_, o)| *o > 0.0)
+            .max_by(|(_, x), (_, y)| x.total_cmp(y))
+            .map(|(i, _)| i)
+    })
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -438,5 +451,27 @@ mod tests {
         ]);
         let (out, stats) = apply(vec![line("kept", [10.0, 145.0, 90.0, 155.0])], &regions);
         assert_eq!((out.len(), stats.dropped), (1, 0));
+    }
+
+    #[test]
+    fn a_display_equation_stays_between_its_paragraphs_with_its_tail() {
+        let regions = page(vec![
+            region("text", 0, [0.0, 200.0, 200.0, 260.0]),
+            region("display_formula", 1, [40.0, 150.0, 120.0, 190.0]),
+            region("formula_number", 2, [170.0, 160.0, 190.0, 180.0]),
+            region("text", 3, [0.0, 80.0, 200.0, 140.0]),
+        ]);
+        // The file lists the equation after the paragraph below it. ")V (1)" spans the formula
+        // box and its number, and fills neither.
+        let blocks = vec![
+            line("before", [10.0, 230.0, 190.0, 240.0]),
+            line("after", [10.0, 100.0, 190.0, 110.0]),
+            line("softmax(x", [50.0, 170.0, 110.0, 185.0]),
+            line(")V (1)", [100.0, 160.0, 185.0, 175.0]),
+        ];
+        let (out, _) = apply(blocks, &regions);
+        let texts: Vec<_> = out.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["before", "softmax(x", ")V (1)", "after"]);
+        assert!(out.iter().all(|b| b.join != Join::Break));
     }
 }

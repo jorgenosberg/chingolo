@@ -28,7 +28,33 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0007_saved_organize.sql"),
     include_str!("../../migrations/0008_message_general.sql"),
     include_str!("../../migrations/0009_message_web_sources.sql"),
+    include_str!("../../migrations/0010_refold_passages.sql"),
 ];
+
+/// The migration that folds super and subscripts: it needs Rust's `fold`, not just SQL.
+const REFOLD_MIGRATION: usize = 10;
+
+/// Recomputes `text_folded` for every passage and rebuilds the search index from it.
+/// The index has no update trigger, so it is rebuilt rather than patched.
+fn refold_passages(conn: &Connection) -> Result<()> {
+    let rows: Vec<(i64, String, String)> = {
+        let mut stmt = conn.prepare("SELECT rowid, text, text_folded FROM passages")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect::<std::result::Result<_, _>>()?
+    };
+    let mut update = conn.prepare("UPDATE passages SET text_folded = ?1 WHERE rowid = ?2")?;
+    for (rowid, text, old) in rows {
+        let folded = crate::domain::library::fold(&text);
+        if folded != old {
+            update.execute(rusqlite::params![folded, rowid])?;
+        }
+    }
+    conn.execute(
+        "INSERT INTO passages_fts(passages_fts) VALUES ('rebuild')",
+        [],
+    )?;
+    Ok(())
+}
 
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Connection>>);
@@ -142,6 +168,9 @@ pub fn migrate(conn: &mut Connection) -> Result<()> {
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(applied) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
+        if i + 1 == REFOLD_MIGRATION {
+            refold_passages(&tx)?;
+        }
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.commit()?;
     }
@@ -217,6 +246,42 @@ mod tests {
             )
             .unwrap();
         assert_eq!((error, attempts), (None, 0));
+    }
+
+    #[test]
+    fn old_passages_are_refolded_so_plain_queries_find_scripts() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..9] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 9i64).unwrap();
+        let doc =
+            library::insert_document(&conn, "h1", "a.pdf", crate::domain::library::DocKind::Pdf)
+                .unwrap();
+        // Stored the way version 9 did: lowercased, scripts untouched.
+        conn.execute(
+            "INSERT INTO passages (id, document_id, ordinal, page_start, page_end, text, text_folded)
+             VALUES ('p1', ?1, 0, 1, 1, 'Water H₂O at 10⁻⁵ M', 'water h₂o at 10⁻⁵ m')",
+            [&doc.id],
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let folded: String = conn
+            .query_row(
+                "SELECT text_folded FROM passages WHERE id = 'p1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(folded, "water h2o at 10-5 m");
+        let hits: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM passages_fts WHERE passages_fts MATCH 'h2o'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hits, 1);
     }
 
     #[test]
